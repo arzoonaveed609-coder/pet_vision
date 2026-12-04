@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "831567261399",
+    "project_id": "pet-vision-7d4dd",
+    "storage_bucket": "pet-vision-7d4dd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:831567261399:android:f7250354e52fc63d884a92",
+        "android_client_info": {
+          "package_name": "com.example.pet_vision"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDMoagZRHtWMPl0nfVFY8aJmnZ2FQXPeqc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
