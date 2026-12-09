@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 class BehavioralReportScreen extends StatelessWidget {
@@ -14,115 +15,266 @@ class BehavioralReportScreen extends StatelessWidget {
     required this.result,
   });
 
-  Widget buildSection(String title, dynamic value) {
-    List<String> items = [];
+  String get mood {
+    return (result['mood'] ??
+        result['overallMood'] ??
+        result['emotion'] ??
+        result['summary'] ??
+        'Mood could not be identified.')
+        .toString();
+  }
+
+  List<String> get behaviors {
+    final value = result['observedBehavior'] ??
+        result['behavior'] ??
+        result['behaviour'];
 
     if (value is List) {
-      items = value.map((e) => e.toString()).toList();
-    } else if (value != null) {
-      items = [value.toString()];
+      return value.map((e) => e.toString()).toList();
     }
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (items.isEmpty)
-              const Text('No information available.')
-            else
-              ...items.map(
-                    (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 7),
-                  child: Text('• $item'),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+    if (value != null) {
+      return [value.toString()];
+    }
+
+    return ['No specific behavior detected.'];
   }
 
   @override
   Widget build(BuildContext context) {
-    final urgency = result['urgency']?.toString() ?? 'Not specified';
+    const purple = Color(0xFF7965B5);
+    const lavender = Color(0xFFF1EDFA);
+    const ink = Color(0xFF29243B);
 
     return Scaffold(
+      backgroundColor: const Color(0xFFFAF9FE),
+
       appBar: AppBar(
-        title: const Text('Behaviour Report'),
+        backgroundColor: purple,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: const Text(
+          'Pet Behavior Analysis',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
+
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            '$petName - $species',
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
 
-          const SizedBox(height: 15),
+          const SizedBox(height: 12),
 
-          Card(
-            child: ListTile(
-              title: const Text('Attention level'),
-              subtitle: Text(urgency),
-              leading: const Icon(Icons.info_outline),
-            ),
-          ),
-
-          buildSection('Overall Summary', result['summary']),
-          buildSection(
-            'Observed Behaviour',
-            result['observedBehavior'],
-          ),
-          buildSection(
-            'Possible Reasons',
-            result['possibleReasons'],
-          ),
-          buildSection(
-            'Potential Health Concerns',
-            result['healthConcerns'],
-          ),
-          buildSection(
-            'Recommendations',
-            result['recommendations'],
-          ),
-          buildSection('Veterinary Guidance', result['vetAdvice']),
-          buildSection('Analysis Limitations', result['limitations']),
-
-          const SizedBox(height: 10),
-
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'Important: This is an AI-generated observation, '
-                    'not a veterinary diagnosis. Contact a veterinarian '
-                    'if your pet has concerning, persistent, or worsening signs.',
+          const Center(
+            child: CircleAvatar(
+              radius: 35,
+              backgroundColor: Color(0xFFE1F4E9),
+              child: Icon(
+                Icons.check_circle,
+                color: Color(0xFF43A579),
+                size: 55,
               ),
             ),
           ),
 
-          const SizedBox(height: 15),
+          const SizedBox(height: 16),
 
-          OutlinedButton(
-            onPressed: () => Navigator.popUntil(
-              context,
-                  (route) => route.isFirst,
+          const Center(
+            child: Text(
+              'Analysis Completed!',
+              style: TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.bold,
+                color: ink,
+              ),
             ),
-            child: const Text('Back to Home'),
+          ),
+
+          const SizedBox(height: 7),
+
+          Center(
+            child: Text(
+              '$petName\'s behavior analysis is ready.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 14,
+                color: Colors.grey,
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 28),
+
+          Text(
+            petName,
+            style: const TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
+              color: ink,
+            ),
+          ),
+
+          Text(
+            species,
+            style: const TextStyle(
+              color: Colors.grey,
+              fontSize: 14,
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          // Pet Mood Card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: lavender,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.mood,
+                      color: purple,
+                      size: 25,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Pet Mood',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: ink,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 14),
+
+                Text(
+                  mood,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1.5,
+                    color: ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          // Behavior Card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: const Color(0xFFE9E4F2),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.pets,
+                      color: purple,
+                      size: 25,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Observed Behavior',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: ink,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 14),
+
+                ...behaviors.map(
+                      (behavior) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.check_circle_outline,
+                          color: purple,
+                          size: 19,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            behavior,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              height: 1.5,
+                              color: ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          const Text(
+            'AI-generated behavioral observations '
+                'are not a veterinary diagnosis.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey,
+            ),
+          ),
+
+          const SizedBox(height: 25),
+
+          SizedBox(
+            height: 52,
+            child: ElevatedButton(
+              onPressed: () {
+                Navigator.popUntil(
+                  context,
+                      (route) => route.isFirst,
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: purple,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: const Text(
+                'Back to Home',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ),
         ],
       ),

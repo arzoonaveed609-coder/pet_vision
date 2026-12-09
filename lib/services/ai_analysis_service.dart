@@ -1,5 +1,5 @@
 
-import '../servicess/api_service.dart';
+import 'api_service.dart';
 
 class AIAnalysisService {
   static final ApiService _apiService = ApiService();
@@ -12,85 +12,71 @@ class AIAnalysisService {
     required String petName,
     required String species,
     required Map<String, dynamic> questionnaire,
+    String analysisType = 'behavior',
   }) async {
-    // Validate pet ID
     if (petId.trim().isEmpty) {
       throw Exception('Pet ID is missing.');
     }
 
-    // Validate media URL
     if (mediaUrl.trim().isEmpty) {
       throw Exception('Media URL is missing.');
     }
 
-    if (!mediaUrl.startsWith('https://')) {
-      throw Exception(
-        'Valid HTTPS Cloudinary URL required.',
-      );
+    if (petName.trim().isEmpty || species.trim().isEmpty) {
+      throw Exception('Pet information is incomplete.');
     }
 
-    // Validate media type
-    if (mediaType != 'image' && mediaType != 'video') {
+    if (!mediaUrl.startsWith('https://')) {
+      throw Exception('Please provide a valid secure media URL.');
+    }
+
+    if (!['image', 'video'].contains(mediaType)) {
       throw Exception('Unsupported media type.');
     }
 
-    // Validate file name
-    if (fileName.trim().isEmpty || !fileName.contains('.')) {
-      throw Exception('Invalid media file name.');
+    if (!['behavior', 'disease'].contains(analysisType)) {
+      throw Exception('Invalid analysis type.');
     }
 
-    // Validate image and video extensions
+    if (analysisType == 'disease' && mediaType != 'image') {
+      throw Exception('Disease analysis requires an image.');
+    }
+
     final extension = fileName.split('.').last.toLowerCase();
 
-    const supportedImages = {
-      'jpg',
-      'jpeg',
-      'png',
-      'webp',
-    };
+    final supportedExtensions = mediaType == 'image'
+        ? ['jpg', 'jpeg', 'png', 'webp']
+        : ['mp4', 'mov', 'webm'];
 
-    const supportedVideos = {
-      'mp4',
-      'mov',
-      'webm',
-    };
-
-    if (mediaType == 'image' &&
-        !supportedImages.contains(extension)) {
-      throw Exception('Unsupported image format.');
+    if (!supportedExtensions.contains(extension)) {
+      throw Exception('Unsupported file format.');
     }
 
-    if (mediaType == 'video' &&
-        !supportedVideos.contains(extension)) {
-      throw Exception('Unsupported video format.');
-    }
+    final response = await _apiService.analyzeMedia(
+      petId: petId,
+      petName: petName,
+      species: species,
+      mediaUrl: mediaUrl,
+      mediaType: mediaType,
+      fileName: fileName,
+      questionnaire: questionnaire,
+      analysisType: analysisType,
+    );
 
-    try {
-      // Send both image and video to the same backend API
-      final response = await _apiService.analyzeMedia(
-        petId: petId,
-        petName: petName,
-        species: species,
-        mediaUrl: mediaUrl,
-        mediaType: mediaType,
-        fileName: fileName,
-        questionnaire: questionnaire,
-      );
-
-      // Extract analysis result
-      final rawResult = response['result'];
-
-      if (rawResult is Map) {
-        return Map<String, dynamic>.from(rawResult);
-      }
-
+    if (response['success'] != true) {
       throw Exception(
-        'Backend response does not contain a valid result object.',
-      );
-    } catch (e) {
-      throw Exception(
-        'Pet analysis failed: ${e.toString()}',
+        response['message']?.toString() ??
+            response['error']?.toString() ??
+            'AI analysis failed.',
       );
     }
+
+    final rawResult = response['result'];
+
+    if (rawResult is! Map) {
+      throw Exception('Invalid AI analysis report received.');
+    }
+
+    return Map<String, dynamic>.from(rawResult);
   }
 }

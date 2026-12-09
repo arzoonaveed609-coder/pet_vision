@@ -2,15 +2,14 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
 
 class ApiService {
   static const String baseUrl = 'http://10.0.2.2:8000';
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // Get Firebase authentication token
   Future<Map<String, String>> _getHeaders() async {
     final user = _auth.currentUser;
 
@@ -31,13 +30,15 @@ class ApiService {
     };
   }
 
-  // Common POST request
   Future<Map<String, dynamic>> postRequest({
     required String endpoint,
     required Map<String, dynamic> body,
   }) async {
     try {
-      final uri = Uri.parse('http://10.0.2.2:8000/analyze');
+      final normalizedEndpoint =
+      endpoint.startsWith('/') ? endpoint : '/$endpoint';
+
+      final uri = Uri.parse('$baseUrl$normalizedEndpoint');
 
       final response = await http
           .post(
@@ -52,9 +53,7 @@ class ApiService {
       try {
         data = jsonDecode(response.body);
       } catch (_) {
-        throw Exception(
-          'Invalid backend response: ${response.body}',
-        );
+        data = null;
       }
 
       if (response.statusCode >= 200 &&
@@ -66,26 +65,30 @@ class ApiService {
         throw Exception('Backend returned an invalid response format.');
       }
 
-      final message = data is Map
-          ? data['message'] ??
-          data['detail'] ??
-          data['error']
-          : null;
+      String message =
+          'Backend request failed. Status: ${response.statusCode}';
 
-      throw Exception(
-        message?.toString() ??
-            'Backend request failed. Status: ${response.statusCode}',
-      );
+      if (data is Map) {
+        message = (
+            data['message'] ??
+                data['detail'] ??
+                data['error'] ??
+                message
+        ).toString();
+      } else if (response.statusCode == 503) {
+        message = 'AI service is temporarily unavailable.';
+      } else if (response.body.isNotEmpty) {
+        message = response.body;
+      }
+
+      throw Exception(message);
     } on TimeoutException {
-      throw Exception(
-        'Request timed out. Please try again.',
-      );
+      throw Exception('Request timed out. Please try again.');
     } on http.ClientException catch (e) {
       throw Exception('Network connection error: $e');
     }
   }
 
-  // Check backend connection
   Future<bool> checkBackend() async {
     try {
       final response = await http
@@ -99,7 +102,6 @@ class ApiService {
     }
   }
 
-  // Single API for both image and video analysis
   Future<Map<String, dynamic>> analyzeMedia({
     required String petId,
     required String petName,
@@ -108,7 +110,12 @@ class ApiService {
     required String mediaType,
     required String fileName,
     required Map<String, dynamic> questionnaire,
+    String analysisType = 'behavior',
   }) async {
+    if (_auth.currentUser == null) {
+      throw Exception('Please login first.');
+    }
+
     if (petId.trim().isEmpty) {
       throw Exception('Pet ID is missing.');
     }
@@ -117,8 +124,20 @@ class ApiService {
       throw Exception('Media URL is missing.');
     }
 
-    if (mediaType != 'image' && mediaType != 'video') {
-      throw Exception('Unsupported media type.');
+    if (petName.trim().isEmpty || species.trim().isEmpty) {
+      throw Exception('Pet information is incomplete.');
+    }
+
+    if (!['behavior', 'disease'].contains(analysisType)) {
+      throw Exception('Invalid analysis type.');
+    }
+
+    if (!['image', 'video'].contains(mediaType)) {
+      throw Exception('Invalid media type.');
+    }
+
+    if (analysisType == 'disease' && mediaType != 'image') {
+      throw Exception('Disease analysis requires an image.');
     }
 
     return postRequest(
@@ -131,6 +150,7 @@ class ApiService {
         'mediaType': mediaType,
         'fileName': fileName,
         'questionnaire': questionnaire,
+        'analysisType': analysisType,
       },
     );
   }
