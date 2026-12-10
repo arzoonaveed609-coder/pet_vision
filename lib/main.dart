@@ -14,6 +14,7 @@ import 'package:pet_vision/cloudinary_service.dart';
 import 'package:pet_vision/theme/petvision_theme.dart';
 
 import 'package:pet_vision/screens/disease_analysis_screen.dart';
+import 'package:pet_vision/screens/food_recommendation_screen.dart';
 import 'package:pet_vision/screens/ai_analysis/media_upload_screen.dart';
 import 'package:pet_vision/screens/ai_analysis/behavioral_history_screen.dart';
 import 'package:pet_vision/screens/pet/pet_profile_screen.dart';
@@ -339,6 +340,15 @@ class _DashboardPage extends StatelessWidget {
     );
   }
 
+  void _openFoodRecommendation(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const FoodRecommendationScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final first = user.displayName?.trim().isNotEmpty == true
@@ -474,6 +484,13 @@ class _DashboardPage extends StatelessWidget {
               title: 'Behaviour Analysis',
               sub: 'AI behaviour insights',
               onTap: onPets,
+            ),
+
+            _QuickCard(
+              icon: Icons.restaurant_menu,
+              title: 'Food Recommendation',
+              sub: 'AI personalized diet plan',
+              onTap: () => _openFoodRecommendation(context),
             ),
 
             _QuickCard(
