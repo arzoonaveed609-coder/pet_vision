@@ -1,4 +1,4 @@
-
+import 'food_plan_result_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -76,12 +76,12 @@ class _FoodRecommendationScreenState
     final weight = parsePositiveNumber(weightController.text);
 
     if (age == null) {
-      showMessage('Please enter a valid Age (e.g. 2 or 2.5).');
+      showMessage('Please enter a valid age.');
       return;
     }
 
     if (weight == null) {
-      showMessage('Please enter a valid Weight in KG (e.g. 5 or 12.5).');
+      showMessage('Please enter a valid weight in KG.');
       return;
     }
 
@@ -92,7 +92,6 @@ class _FoodRecommendationScreenState
 
     setState(() {
       loading = true;
-      foodPlan = null;
       errorMessage = null;
     });
 
@@ -114,27 +113,40 @@ class _FoodRecommendationScreenState
 
       if (!mounted) return;
 
+      if (result.isEmpty) {
+        throw Exception('No food recommendation received.');
+      }
+
       setState(() {
         loading = false;
-        foodPlan = result;
-
-        if (result.isEmpty) {
-          errorMessage = 'AI returned an empty food plan.';
-        }
       });
 
-      if (result.isEmpty) {
-        showMessage('No food recommendation received.');
-      }
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => FoodPlanResultScreen(
+            petId: selectedPetId!,
+            petName: selectedPetName!,
+            species: species,
+            breed: breedController.text.trim(),
+            age: age,
+            ageUnit: ageUnit,
+            weight: weight,
+            gender: gender,
+            activity: activity,
+            conditions: List<String>.from(conditions),
+            allergies: allergyController.text.trim(),
+            additionalNotes: notesController.text.trim(),
+            foodPlan: result,
+          ),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
         loading = false;
-        errorMessage = e.toString().replaceFirst(
-          'Exception: ',
-          '',
-        );
+        errorMessage = e.toString().replaceFirst('Exception: ', '');
       });
 
       showMessage(errorMessage!);
@@ -279,7 +291,9 @@ class _FoodRecommendationScreenState
 
     final number = double.tryParse(normalized);
 
-    if (number == null || !number.isFinite || number <= 0) {
+    if (number == null ||
+        !number.isFinite ||
+        number <= 0) {
       return null;
     }
 
@@ -752,8 +766,7 @@ class _FoodRecommendationScreenState
                   ),
                 ],
 
-                reportCard(),
-                const SizedBox(height: 30),
+
               ],
             ),
           );
