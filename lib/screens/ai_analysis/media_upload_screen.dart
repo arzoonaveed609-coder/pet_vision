@@ -10,7 +10,7 @@ import 'package:video_compress/video_compress.dart';
 
 import '../../cloudinary_service.dart';
 
-import 'behaviour_questionnaire_screen.dart';
+import 'behavioral_quesstionaire_screen.dart';
 
 class MediaUploadScreen extends StatefulWidget {
   final String petId;

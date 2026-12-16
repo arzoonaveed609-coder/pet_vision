@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:pet_vision/theme/petvision_theme.dart';
@@ -7,71 +8,191 @@ class HealthRecordsScreen extends StatelessWidget {
   const HealthRecordsScreen({super.key, required this.ownerId});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 2,
+    child: Scaffold(
       backgroundColor: const Color(0xFFFAF9FE),
-      appBar: AppBar(title: const Text('Health & AI Records')),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance
-            .collection('aiMedia')
-            .where('ownerId', isEqualTo: ownerId)
-            .snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return Center(child: Text('Could not load records: ${snapshot.error}'));
-          if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator(color: pvPurple));
-          final docs = snapshot.data?.docs ?? [];
-          if (docs.isEmpty) {
-            return const Center(child: Padding(
-              padding: EdgeInsets.all(28),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                CircleAvatar(radius: 38, backgroundColor: pvLavender, child: Icon(Icons.favorite_border, color: pvPurple, size: 38)),
-                SizedBox(height: 12),
-                Text('No health records yet', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                SizedBox(height: 5),
-                Text('Uploaded AI analysis media will appear here.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
-              ]),
-            ));
-          }
-          return ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              const Text('Your records', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: pvInk)),
-              const SizedBox(height: 6),
-              const Text('Media uploaded for your pet analysis.', style: TextStyle(color: Colors.black54)),
-              const SizedBox(height: 14),
-              ...docs.map((doc) {
-                final d = doc.data();
-                final type = d['mediaType']?.toString() ?? 'media';
-                final status = d['analysisStatus']?.toString() ?? 'uploaded';
-                final name = d['petName']?.toString() ?? 'Pet';
-                final file = d['fileName']?.toString() ?? 'Uploaded file';
-                final url = d['mediaUrl']?.toString() ?? '';
-                return Card(
-                  color: Colors.white, elevation: 0,
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: ListTile(
-                    leading: CircleAvatar(backgroundColor: pvLavender, child: Icon(type == 'video' ? Icons.videocam_outlined : Icons.image_outlined, color: pvPurple)),
-                    title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text('$file\nStatus: $status', maxLines: 2, overflow: TextOverflow.ellipsis),
-                    isThreeLine: true,
-                    trailing: IconButton(
-                      icon: const Icon(Icons.open_in_new, color: pvPurple),
-                      onPressed: url.isEmpty ? null : () => showDialog(
+      appBar: AppBar(title: const Text('Pet Health Records'), bottom: const TabBar(tabs: [
+        Tab(icon: Icon(Icons.auto_awesome), text: 'AI Reports'),
+        Tab(icon: Icon(Icons.medical_information_outlined), text: 'Vet Consultations'),
+      ])),
+      body: TabBarView(children: [
+        _AiMediaRecords(ownerId: ownerId),
+        _VetMedicalRecords(ownerId: ownerId),
+      ]),
+    ),
+  );
+}
+
+
+class _AiMediaRecords extends StatelessWidget {
+  final String ownerId;
+
+  const _AiMediaRecords({required this.ownerId});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('aiMedia')
+          .where('ownerId', isEqualTo: ownerId)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Could not load AI records: ${snapshot.error}',
+            ),
+          );
+        }
+
+        if (!snapshot.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(
+              color: pvPurple,
+            ),
+          );
+        }
+
+        final docs = snapshot.data!.docs;
+
+        if (docs.isEmpty) {
+          return const Center(
+            child: Text('No AI analysis uploads yet.'),
+          );
+        }
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: docs.map((doc) {
+            final d = doc.data();
+            final type = '${d['mediaType'] ?? 'media'}';
+
+            return Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: pvLavender,
+                  child: Icon(
+                    type == 'video'
+                        ? Icons.videocam
+                        : Icons.image,
+                    color: pvPurple,
+                  ),
+                ),
+                title: Text(
+                  '${d['petName'] ?? 'Pet'}',
+                ),
+                subtitle: Text(
+                  "${d['fileName'] ?? 'Uploaded media'} • "
+                      "${d['analysisStatus'] ?? 'uploaded'}",
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.open_in_new),
+                  onPressed: () {
+                    final url = '${d['mediaUrl'] ?? ''}';
+
+                    if (url.isNotEmpty) {
+                      showDialog(
                         context: context,
-                        builder: (_) => AlertDialog(
-                          title: const Text('Media URL'),
-                          content: SelectableText(url),
-                          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
-                        ),
-                      ),
+                        builder: (dialogContext) {
+                          return AlertDialog(
+                            title: const Text('Uploaded media URL'),
+                            content: SelectableText(url),
+                            actions: [
+                              TextButton(
+                                onPressed: () {
+                                  Navigator.pop(dialogContext);
+                                },
+                                child: const Text('Close'),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+                    }
+                  },
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+  }
+}
+
+
+
+class _VetMedicalRecords extends StatelessWidget {
+  final String ownerId;
+
+  const _VetMedicalRecords({required this.ownerId});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('medicalRecords')
+          .where('ownerId', isEqualTo: ownerId)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: Text(
+              'Could not load consultation records: ${snapshot.error}',
+            ),
+          );
+        }
+
+        if (!snapshot.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(color: pvPurple),
+          );
+        }
+
+        final docs = snapshot.data!.docs;
+
+        if (docs.isEmpty) {
+          return const Center(
+            child: Text('No veterinarian consultation records yet.'),
+          );
+        }
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: docs.map((doc) {
+            final d = doc.data();
+
+            return Card(
+              child: ExpansionTile(
+                leading: const CircleAvatar(
+                  backgroundColor: pvLavender,
+                  child: Icon(
+                    Icons.medical_services,
+                    color: pvPurple,
+                  ),
+                ),
+                title: Text(
+                  "${d['petName'] ?? 'Pet'} • ${d['diagnosis'] ?? 'Consultation'}",
+                ),
+                subtitle: Text(
+                  "Treatment: ${d['treatment'] ?? 'Not provided'}",
+                ),
+                childrenPadding:
+                const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      "Prescription: ${d['prescription'] ?? 'Not provided'}",
                     ),
                   ),
-                );
-              }),
-            ],
-          );
-        },
-      ),
+                ],
+              ),
+            );
+          }).toList(),
+        );
+      },
     );
   }
 }

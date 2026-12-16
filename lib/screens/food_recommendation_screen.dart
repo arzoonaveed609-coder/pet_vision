@@ -1,3 +1,5 @@
+import 'package:provider/provider.dart';
+import 'package:pet_vision/providers/ai_analysis_provider.dart';
 import 'food_plan_result_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -96,7 +98,7 @@ class _FoodRecommendationScreenState
     });
 
     try {
-      final result = await AIAnalysisService.generateFoodPlan(
+      final result = await context.read<AIAnalysisProvider>().generateFoodPlan(
         petId: selectedPetId!,
         petName: selectedPetName!,
         species: species,

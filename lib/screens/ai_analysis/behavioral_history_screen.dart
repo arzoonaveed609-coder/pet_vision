@@ -97,12 +97,12 @@ class BehavioralHistoryScreen extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => BehavioralReportScreen(
-                          reportId: doc.id,
-                          petName: data['petName'] ?? '',
-                          species: data['species'] ?? '',
-                          result: result,
-                        ),
+                          builder: (_) => BehavioralReportScreen(
+                            reportId: doc.id,
+                            petName: data['petName'] ?? '',
+                            species: data['species'] ?? '',
+                            result: result,
+                          )
                       ),
                     );
                   },

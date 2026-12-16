@@ -1,3 +1,5 @@
+import 'package:provider/provider.dart';
+import 'package:pet_vision/providers/ai_analysis_provider.dart';
 
 import 'dart:io';
 import 'package:pet_vision/services/ai_analysis_service.dart';
@@ -6,8 +8,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-
-
 
 class DiseaseAnalysisScreen extends StatefulWidget {
   const DiseaseAnalysisScreen({super.key});
@@ -19,7 +19,18 @@ class DiseaseAnalysisScreen extends StatefulWidget {
 
 class _DiseaseAnalysisScreenState
     extends State<DiseaseAnalysisScreen> {
+
   final ImagePicker _picker = ImagePicker();
+
+  // Questionnaire controllers
+  final TextEditingController _problemController =
+  TextEditingController();
+
+  final TextEditingController _durationController =
+  TextEditingController();
+
+  String? _problemTrend;
+  bool? _isUnderTreatment;
 
   String? selectedPetId;
   String? selectedPetName;
@@ -42,7 +53,14 @@ class _DiseaseAnalysisScreenState
 
   bool get isBusy => isUploading || isAnalyzing;
 
-  // Select image from gallery or camera.
+  @override
+  void dispose() {
+    _problemController.dispose();
+    _durationController.dispose();
+    super.dispose();
+  }
+
+  // Select image
   Future<void> _pickImage(ImageSource source) async {
     if (isBusy) return;
 
@@ -68,7 +86,7 @@ class _DiseaseAnalysisScreenState
     }
   }
 
-  // Upload image to Cloudinary and analyze through AIAnalysisService.
+  // Upload and analyze
   Future<void> _uploadAndAnalyze() async {
     if (isBusy) return;
 
@@ -84,6 +102,17 @@ class _DiseaseAnalysisScreenState
       return;
     }
 
+    // Questionnaire validation
+    if (_problemController.text.trim().isEmpty ||
+        _durationController.text.trim().isEmpty ||
+        _problemTrend == null ||
+        _isUnderTreatment == null) {
+      _showMessage(
+        'Please answer all health questionnaire questions.',
+      );
+      return;
+    }
+
     setState(() {
       isUploading = true;
       isAnalyzing = false;
@@ -93,8 +122,9 @@ class _DiseaseAnalysisScreenState
     });
 
     try {
-      // Step 1: Upload image to existing Cloudinary service.
-      final mediaUrl = await CloudinaryService.uploadFileFromPath(
+      // Step 1: Upload image to existing Cloudinary service
+      final mediaUrl =
+      await CloudinaryService.uploadFileFromPath(
         filePath: selectedImage!.path,
         fileName: selectedFileName!,
         mediaType: 'image',
@@ -112,36 +142,41 @@ class _DiseaseAnalysisScreenState
         isAnalyzing = true;
       });
 
-      // Step 2: Analyze image using AIAnalysisService.
-      // ApiService is handled internally by AIAnalysisService.
-      final result = await AIAnalysisService.analyzeMedia(
+      // Step 2: Send image URL and questionnaire to AI
+      final result = await context.read<AIAnalysisProvider>().analyzeMedia(
         petId: selectedPetId!,
         petName: selectedPetName!,
         species: selectedSpecies!,
         mediaUrl: mediaUrl,
         mediaType: 'image',
         fileName: selectedFileName!,
-        questionnaire: {},
+        questionnaire: {
+          'reportedProblem': _problemController.text.trim(),
+          'problemDuration': _durationController.text.trim(),
+          'problemTrend': _problemTrend,
+          'currentlyUnderTreatment': _isUnderTreatment,
+        },
         analysisType: 'disease',
       );
 
       if (!mounted) return;
 
-      // Step 3: result is already the report Map.
       setState(() {
         report = result;
         isAnalyzing = false;
         isUploading = false;
       });
+
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
         isUploading = false;
         isAnalyzing = false;
-        errorMessage = e
-            .toString()
-            .replaceFirst('Exception: ', '');
+        errorMessage = e.toString().replaceFirst(
+          'Exception: ',
+          '',
+        );
       });
     }
   }
@@ -158,7 +193,269 @@ class _DiseaseAnalysisScreenState
     );
   }
 
-  // Convert report values into a readable list.
+  // Questionnaire title
+  Widget _questionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: ink,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  // Questionnaire text field decoration
+  InputDecoration _questionDecoration(
+      String hint,
+      IconData icon,
+      ) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(
+        fontSize: 13,
+        color: Colors.black38,
+      ),
+      prefixIcon: Icon(icon, color: purple, size: 20),
+      filled: true,
+      fillColor: background,
+      contentPadding: const EdgeInsets.all(15),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(13),
+        borderSide: BorderSide(color: lavender),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(13),
+        borderSide: BorderSide(color: lavender),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(13),
+        borderSide: const BorderSide(
+          color: purple,
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+
+  // Choice option
+  Widget _choiceOption(
+      String title,
+      IconData icon,
+      bool selected,
+      VoidCallback onTap, {
+        bool compact = false,
+      }) {
+    return InkWell(
+      onTap: isBusy ? null : onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 10 : 13,
+          vertical: 13,
+        ),
+        margin: EdgeInsets.only(
+          bottom: compact ? 0 : 8,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? lavender : background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? purple : lavender,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: compact
+              ? MainAxisAlignment.center
+              : MainAxisAlignment.start,
+          children: [
+            Icon(icon, size: 19, color: purple),
+            const SizedBox(width: 9),
+            Flexible(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: ink,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Complete health questionnaire
+  Widget _buildQuestionnaire() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: lavender),
+        boxShadow: [
+          BoxShadow(
+            color: purple.withOpacity(0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.health_and_safety_outlined,
+                color: purple,
+                size: 23,
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Pet Health Questionnaire',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 6),
+
+          const Text(
+            'Please answer these questions to help AI '
+                'understand your pet’s condition.',
+            style: TextStyle(
+              color: Colors.black54,
+              fontSize: 13,
+              height: 1.5,
+            ),
+          ),
+
+          const SizedBox(height: 22),
+
+          _questionTitle(
+            '1. What problem have you noticed in your pet?',
+          ),
+
+          TextField(
+            controller: _problemController,
+            maxLines: 3,
+            enabled: !isBusy,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: _questionDecoration(
+              'Describe your pet’s problem...',
+              Icons.edit_note,
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          _questionTitle(
+            '2. How long has your pet had this problem?',
+          ),
+
+          TextField(
+            controller: _durationController,
+            enabled: !isBusy,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: _questionDecoration(
+              'e.g. 3 days, 2 weeks, 1 month',
+              Icons.calendar_today_outlined,
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          _questionTitle(
+            '3. How is the problem changing?',
+          ),
+
+          const SizedBox(height: 10),
+
+          _choiceOption(
+            'Getting worse',
+            Icons.trending_up,
+            _problemTrend == 'Getting worse',
+                () => setState(() {
+              _problemTrend = 'Getting worse';
+            }),
+          ),
+
+          _choiceOption(
+            'Getting better',
+            Icons.trending_down,
+            _problemTrend == 'Getting better',
+                () => setState(() {
+              _problemTrend = 'Getting better';
+            }),
+          ),
+
+          _choiceOption(
+            'Staying the same',
+            Icons.horizontal_rule,
+            _problemTrend == 'Staying the same',
+                () => setState(() {
+              _problemTrend = 'Staying the same';
+            }),
+          ),
+
+          const SizedBox(height: 20),
+
+          _questionTitle(
+            '4. Is your pet currently receiving any treatment?',
+          ),
+
+          const SizedBox(height: 10),
+
+          Row(
+            children: [
+              Expanded(
+                child: _choiceOption(
+                  'Yes',
+                  Icons.check_circle_outline,
+                  _isUnderTreatment == true,
+                      () => setState(() {
+                    _isUnderTreatment = true;
+                  }),
+                  compact: true,
+                ),
+              ),
+
+              const SizedBox(width: 10),
+
+              Expanded(
+                child: _choiceOption(
+                  'No',
+                  Icons.cancel_outlined,
+                  _isUnderTreatment == false,
+                      () => setState(() {
+                    _isUnderTreatment = false;
+                  }),
+                  compact: true,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Convert report values into readable list
   List<String> _listValue(dynamic value) {
     if (value is List) {
       return value.map((e) => e.toString()).toList();
@@ -171,7 +468,7 @@ class _DiseaseAnalysisScreenState
     return [];
   }
 
-  // Reusable report section.
+  // Report section
   Widget _section(
       String title,
       IconData icon,
@@ -207,7 +504,9 @@ class _DiseaseAnalysisScreenState
               ),
             ],
           ),
+
           const SizedBox(height: 12),
+
           if (items.isEmpty)
             const Text(
               'No additional information available.',
@@ -245,7 +544,7 @@ class _DiseaseAnalysisScreenState
     );
   }
 
-  // AI report display.
+  // AI report
   Widget _reportCard() {
     if (report == null) {
       return const SizedBox.shrink();
@@ -396,7 +695,9 @@ class _DiseaseAnalysisScreenState
                   color: ink,
                 ),
               ),
+
               const SizedBox(height: 8),
+
               Text(
                 report!['vetVisit']?.toString() ??
                     'Consult a veterinarian.',
@@ -431,7 +732,7 @@ class _DiseaseAnalysisScreenState
     );
   }
 
-  // Main screen.
+  // Main screen
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -446,6 +747,7 @@ class _DiseaseAnalysisScreenState
 
     return Scaffold(
       backgroundColor: background,
+
       appBar: AppBar(
         title: const Text(
           'AI Disease Analysis',
@@ -494,7 +796,7 @@ class _DiseaseAnalysisScreenState
             );
           }
 
-          // If the selected pet is deleted, clear its selection.
+          // Clear deleted pet selection
           if (selectedPetId != null &&
               !pets.any((pet) => pet.id == selectedPetId)) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -514,10 +816,12 @@ class _DiseaseAnalysisScreenState
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(18),
+
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Intro card.
+
+                // Intro card
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(19),
@@ -573,6 +877,7 @@ class _DiseaseAnalysisScreenState
                       ? selectedPetId
                       : null,
                   isExpanded: true,
+
                   decoration: InputDecoration(
                     hintText: 'Choose a pet',
                     filled: true,
@@ -582,6 +887,7 @@ class _DiseaseAnalysisScreenState
                       borderSide: BorderSide.none,
                     ),
                   ),
+
                   items: pets.map((pet) {
                     final data = pet.data();
 
@@ -592,6 +898,7 @@ class _DiseaseAnalysisScreenState
                       ),
                     );
                   }).toList(),
+
                   onChanged: isBusy
                       ? null
                       : (value) {
@@ -615,9 +922,19 @@ class _DiseaseAnalysisScreenState
                       selectedImage = null;
                       selectedFileName = null;
                       uploadedImageUrl = null;
+
+                      _problemController.clear();
+                      _durationController.clear();
+                      _problemTrend = null;
+                      _isUnderTreatment = null;
                     });
                   },
                 ),
+
+                const SizedBox(height: 24),
+
+                // Questionnaire added here
+                _buildQuestionnaire(),
 
                 const SizedBox(height: 24),
 
@@ -636,6 +953,7 @@ class _DiseaseAnalysisScreenState
                   onTap: isBusy
                       ? null
                       : () => _pickImage(ImageSource.gallery),
+
                   child: Container(
                     width: double.infinity,
                     height: 210,
@@ -647,6 +965,7 @@ class _DiseaseAnalysisScreenState
                         width: 1.5,
                       ),
                     ),
+
                     child: selectedImage == null
                         ? const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -683,7 +1002,9 @@ class _DiseaseAnalysisScreenState
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) {
                           return const Center(
-                            child: Text('Unable to display image.'),
+                            child: Text(
+                              'Unable to display image.',
+                            ),
                           );
                         },
                       ),
@@ -749,10 +1070,12 @@ class _DiseaseAnalysisScreenState
                   height: 52,
                   child: ElevatedButton.icon(
                     onPressed: isBusy ? null : _uploadAndAnalyze,
+
                     icon: const Icon(
                       Icons.auto_awesome,
                       color: Colors.white,
                     ),
+
                     label: Text(
                       isUploading
                           ? 'Uploading Image...'
@@ -764,9 +1087,11 @@ class _DiseaseAnalysisScreenState
                         fontWeight: FontWeight.bold,
                       ),
                     ),
+
                     style: ElevatedButton.styleFrom(
                       backgroundColor: purple,
-                      disabledBackgroundColor: purple.withOpacity(0.5),
+                      disabledBackgroundColor:
+                      purple.withOpacity(0.5),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(15),
                       ),

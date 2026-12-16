@@ -1,7 +1,21 @@
 import 'dart:typed_data';
-
+//import 'my_request_screen.dart';
+import 'package:pet_vision/providers/pet_profile.dart';
+import 'package:pet_vision/providers/remainder_provider.dart';
+import 'package:pet_vision/screens/roles/role_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:pet_vision/screens/pet/pet_profile_screen.dart';
+import 'package:pet_vision/providers/auth_provider.dart' as pv_auth;
+//import 'package:pet_vision/providers/pet_provider.dart';
+import 'package:pet_vision/screens/remainders/reminders_screen.dart';
+import 'package:pet_vision/providers/ai_analysis_provider.dart';
+import 'package:pet_vision/providers/navigation_provider.dart';
+import 'package:pet_vision/providers/role_provider.dart';
+//import 'package:pet_vision/screens/roles/role_screens.dart';
+import 'package:pet_vision/screens/auth/login_screen.dart';
+import 'package:pet_vision/screens/pet_owner/pet_owner_marketplace_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -19,7 +33,7 @@ import 'package:pet_vision/screens/ai_analysis/media_upload_screen.dart';
 import 'package:pet_vision/screens/ai_analysis/behavioral_history_screen.dart';
 import 'package:pet_vision/screens/pet/pet_profile_screen.dart';
 import 'package:pet_vision/screens/health/health_records_screen.dart';
-import 'package:pet_vision/screens/reminders/reminders_screen.dart';
+//import 'package:pet_vision/screens/reminders/reminders_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -65,39 +79,48 @@ class PetVisionApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PetVision',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFFAF9FE),
-        colorScheme: ColorScheme.fromSeed(seedColor: pvPurple),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFFAF9FE),
-          foregroundColor: pvInk,
-          elevation: 0,
-          centerTitle: false,
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFE8E3F2)),
+    return MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => pv_auth.AuthProvider()),
+          ChangeNotifierProvider(create: (_) => PetProvider()),
+          ChangeNotifierProvider(create: (_) => AIAnalysisProvider()),
+          ChangeNotifierProvider(create: (_) => ReminderProvider()),
+          ChangeNotifierProvider(create: (_) => NavigationProvider()),
+          ChangeNotifierProvider(create: (_) => RoleProvider()),
+        ],
+        child: MaterialApp(
+          title: 'PetVision',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            scaffoldBackgroundColor: const Color(0xFFFAF9FE),
+            colorScheme: ColorScheme.fromSeed(seedColor: pvPurple),
+            appBarTheme: const AppBarTheme(
+              backgroundColor: Color(0xFFFAF9FE),
+              foregroundColor: pvInk,
+              elevation: 0,
+              centerTitle: false,
+            ),
+            inputDecorationTheme: InputDecorationTheme(
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: Color(0xFFE8E3F2)),
+              ),
+            ),
+            elevatedButtonTheme: ElevatedButtonThemeData(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: pvPurple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
           ),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: pvPurple,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-        ),
-      ),
-      home: const AuthGate(),
-    );
+          home: const AuthGate(),
+        ));
   }
 }
 
@@ -115,8 +138,8 @@ class AuthGate extends StatelessWidget {
         if (snapshot.hasError) {
           return _ErrorPage(message: 'Authentication Error: ${snapshot.error}');
         }
-        if (snapshot.data != null) return PetVisionShell(user: snapshot.data!);
-        return const AuthScreen();
+        if (snapshot.data != null) return RoleGate(user: snapshot.data!);
+        return const LoginScreen();
       },
     );
   }
@@ -139,138 +162,6 @@ class _ErrorPage extends StatelessWidget {
   );
 }
 
-class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
-  @override
-  State<AuthScreen> createState() => _AuthScreenState();
-}
-
-class _AuthScreenState extends State<AuthScreen> {
-  final email = TextEditingController();
-  final password = TextEditingController();
-  bool loginMode = true;
-  bool busy = false;
-  bool hidePassword = true;
-
-  Future<void> submit() async {
-    final e = email.text.trim();
-    final p = password.text;
-    if (e.isEmpty || p.isEmpty) {
-      message('Please enter email and password.');
-      return;
-    }
-    setState(() => busy = true);
-    try {
-      if (loginMode) {
-        await FirebaseAuth.instance.signInWithEmailAndPassword(email: e, password: p);
-      } else {
-        await FirebaseAuth.instance.createUserWithEmailAndPassword(email: e, password: p);
-      }
-    } on FirebaseAuthException catch (ex) {
-      final text = switch (ex.code) {
-        'email-already-in-use' => 'Email already registered.',
-        'invalid-email' => 'Invalid email address.',
-        'weak-password' => 'Password must be at least 6 characters.',
-        'user-not-found' || 'wrong-password' || 'invalid-credential' => 'Incorrect email or password.',
-        'operation-not-allowed' => 'Enable Email/Password in Firebase Console.',
-        _ => ex.message ?? 'Authentication failed.',
-      };
-      message(text);
-    } catch (ex) {
-      message('Error: $ex');
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  void message(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  @override
-  void dispose() {
-    email.dispose();
-    password.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFFF4F0FF), Color(0xFFFCFBFF)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Column(
-                  children: [
-                    Container(
-                      height: 92, width: 92,
-                      decoration: BoxDecoration(color: pvPurple, borderRadius: BorderRadius.circular(28)),
-                      child: const Icon(Icons.pets, color: Colors.white, size: 52),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text('PETVISION', style: TextStyle(letterSpacing: 3, color: pvPurple, fontWeight: FontWeight.w900)),
-                    const SizedBox(height: 8),
-                    Text(loginMode ? 'Welcome Back!' : 'Create Account',
-                        style: const TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: pvInk)),
-                    const SizedBox(height: 8),
-                    const Text('Smart care for your beloved companion',
-                        textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
-                    const SizedBox(height: 30),
-                    TextField(
-                      controller: email,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(labelText: 'Email Address', prefixIcon: Icon(Icons.email_outlined)),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: password,
-                      obscureText: hidePassword,
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: IconButton(
-                          onPressed: () => setState(() => hidePassword = !hidePassword),
-                          icon: Icon(hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: busy ? null : submit,
-                        child: busy
-                            ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : Text(loginMode ? 'Login' : 'Create Account'),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: busy ? null : () => setState(() => loginMode = !loginMode),
-                      child: Text(loginMode ? "Don't have an account? Sign Up" : 'Already have an account? Login'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class PetVisionShell extends StatefulWidget {
   final User user;
   const PetVisionShell({super.key, required this.user});
@@ -279,12 +170,11 @@ class PetVisionShell extends StatefulWidget {
 }
 
 class _PetVisionShellState extends State<PetVisionShell> {
-  int index = 0;
-
   @override
   Widget build(BuildContext context) {
+    final index = context.watch<NavigationProvider>().selectedIndex;
     final pages = [
-      _DashboardPage(user: widget.user, onPets: () => setState(() => index = 1)),
+      _DashboardPage(user: widget.user, onPets: () => context.read<NavigationProvider>().select(1)),
       _MyPetsPage(user: widget.user),
       HealthRecordsScreen(ownerId: widget.user.uid),
       RemindersScreen(ownerId: widget.user.uid),
@@ -294,7 +184,7 @@ class _PetVisionShellState extends State<PetVisionShell> {
       body: SafeArea(child: IndexedStack(index: index, children: pages)),
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
-        onDestinationSelected: (v) => setState(() => index = v),
+        onDestinationSelected: (v) => context.read<NavigationProvider>().select(v),
         backgroundColor: Colors.white,
         indicatorColor: pvLavender,
         destinations: const [
@@ -494,6 +384,20 @@ class _DashboardPage extends StatelessWidget {
             ),
 
             _QuickCard(
+              icon: Icons.calendar_month_outlined,
+              title: 'Find a Veterinarian',
+              sub: 'Verified doctors and appointments',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PetOwnerMarketplaceScreen())),
+            ),
+
+            _QuickCard(
+              icon: Icons.content_cut,
+              title: 'Grooming & Boarding',
+              sub: 'Browse and request pet services',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PetOwnerMarketplaceScreen())),
+            ),
+
+            _QuickCard(
               icon: Icons.medical_services_outlined,
               title: 'Health Records',
               sub: 'View medical records',
@@ -602,7 +506,7 @@ class _PetList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-    stream: FirebaseFirestore.instance.collection('pets').where('ownerId', isEqualTo: ownerId).snapshots(),
+    stream: context.read<PetProvider>().watchPets(ownerId),
     builder: (context, snapshot) {
       if (snapshot.hasError) return Center(child: Text('Could not load pets: ${snapshot.error}'));
       if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator(color: pvPurple));
@@ -741,14 +645,13 @@ class _AddPetScreenState extends State<AddPetScreen> {
     }
     setState(() => saving = true);
     try {
-      final url = await CloudinaryService.uploadImage(imageBytes!, imageName!);
-      await FirebaseFirestore.instance.collection('pets').add({
-        'name': name.text.trim(),
-        'type': type.text.trim(),
-        'imageUrl': url,
-        'ownerId': widget.user.uid,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      await context.read<PetProvider>().addPet(
+        ownerId: widget.user.uid,
+        name: name.text,
+        type: type.text,
+        imageBytes: imageBytes!,
+        fileName: imageName!,
+      );
       if (!mounted) return;
       message('Pet saved successfully!');
       Navigator.pop(context);
@@ -824,7 +727,7 @@ class _ProfilePage extends StatelessWidget {
     const _ProfileTile(icon: Icons.help_outline, title: 'Help & support'),
     const SizedBox(height: 16),
     OutlinedButton.icon(
-      onPressed: () => FirebaseAuth.instance.signOut(),
+      onPressed: () => context.read<pv_auth.AuthProvider>().signOut(),
       icon: const Icon(Icons.logout),
       label: const Text('Log Out'),
       style: OutlinedButton.styleFrom(foregroundColor: Colors.redAccent, padding: const EdgeInsets.all(14)),

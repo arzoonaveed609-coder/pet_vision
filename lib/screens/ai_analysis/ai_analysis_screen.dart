@@ -1,3 +1,5 @@
+import 'package:provider/provider.dart';
+import 'package:pet_vision/providers/ai_analysis_provider.dart';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -117,7 +119,7 @@ class _AIAnalysisScreenState extends State<AIAnalysisScreen> {
       });
 
       // Run existing AI backend analysis
-      final result = await AIAnalysisService.analyzeMedia(
+      final result = await context.read<AIAnalysisProvider>().analyzeMedia(
         petId: widget.petId,
         mediaUrl: widget.mediaUrl,
         mediaType: widget.mediaType,
