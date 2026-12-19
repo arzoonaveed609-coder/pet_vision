@@ -1,5 +1,5 @@
-import 'dart:typed_data';
-//import 'my_request_screen.dart';
+import 'dart:async';
+import 'package:pet_vision/screens/health/health_tracking_module.dart';
 import 'package:pet_vision/providers/pet_profile.dart';
 import 'package:pet_vision/providers/remainder_provider.dart';
 import 'package:pet_vision/screens/roles/role_screen.dart';
@@ -15,13 +15,15 @@ import 'package:pet_vision/providers/navigation_provider.dart';
 import 'package:pet_vision/providers/role_provider.dart';
 //import 'package:pet_vision/screens/roles/role_screens.dart';
 import 'package:pet_vision/screens/auth/login_screen.dart';
+import 'package:pet_vision/screens/auth/splash_screen.dart';
+import 'package:pet_vision/screens/pet/add_pet_screen.dart';
+import 'package:pet_vision/screens/care/care_tips_screen.dart';
+import 'package:pet_vision/screens/profile/profile_screens.dart';
 import 'package:pet_vision/screens/pet_owner/pet_owner_marketplace_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 import 'package:pet_vision/firebase_options.dart';
 import 'package:pet_vision/cloudinary_service.dart';
@@ -30,9 +32,14 @@ import 'package:pet_vision/theme/petvision_theme.dart';
 import 'package:pet_vision/screens/disease_analysis_screen.dart';
 import 'package:pet_vision/screens/food_recommendation_screen.dart';
 import 'package:pet_vision/screens/ai_analysis/media_upload_screen.dart';
+import 'package:pet_vision/screens/ai_analysis/behavior_pet_selection_screen.dart';
 import 'package:pet_vision/screens/ai_analysis/behavioral_history_screen.dart';
+import 'package:pet_vision/screens/notifications/notifications_screen.dart';
 import 'package:pet_vision/screens/pet/pet_profile_screen.dart';
 import 'package:pet_vision/screens/health/health_records_screen.dart';
+import 'package:pet_vision/screens/vet_finder/find_vet_screen.dart';
+import 'package:pet_vision/screens/vaccination/vaccination_screens.dart';
+import 'package:pet_vision/screens/consultation/consultation_home_widgets_screen.dart';
 //import 'package:pet_vision/screens/reminders/reminders_screen.dart';
 
 Future<void> main() async {
@@ -124,16 +131,34 @@ class PetVisionApp extends StatelessWidget {
   }
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  bool _splashDone = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(milliseconds: 2200), () {
+      if (mounted) setState(() => _splashDone = true);
+    });
+  }
+
+  @override
+  void dispose() { _timer?.cancel(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const _LoadingPage();
+        if (!_splashDone || snapshot.connectionState == ConnectionState.waiting) {
+          return const SplashScreen();
         }
         if (snapshot.hasError) {
           return _ErrorPage(message: 'Authentication Error: ${snapshot.error}');
@@ -174,10 +199,14 @@ class _PetVisionShellState extends State<PetVisionShell> {
   Widget build(BuildContext context) {
     final index = context.watch<NavigationProvider>().selectedIndex;
     final pages = [
-      _DashboardPage(user: widget.user, onPets: () => context.read<NavigationProvider>().select(1)),
+      _DashboardPage(
+        user: widget.user,
+        onPets: () => context.read<NavigationProvider>().select(1),
+        onBell: () => context.read<NavigationProvider>().select(3),
+      ),
       _MyPetsPage(user: widget.user),
-      HealthRecordsScreen(ownerId: widget.user.uid),
-      RemindersScreen(ownerId: widget.user.uid),
+      HealthTrackingScreen(ownerId: widget.user.uid),
+      const NotificationsScreen(),
       _ProfilePage(user: widget.user),
     ];
     return Scaffold(
@@ -191,7 +220,7 @@ class _PetVisionShellState extends State<PetVisionShell> {
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.pets_outlined), selectedIcon: Icon(Icons.pets), label: 'My Pets'),
           NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: 'Health'),
-          NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Reminders'),
+          NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Notifications'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
@@ -202,10 +231,12 @@ class _PetVisionShellState extends State<PetVisionShell> {
 class _DashboardPage extends StatelessWidget {
   final User user;
   final VoidCallback onPets;
+  final VoidCallback onBell;
 
   const _DashboardPage({
     required this.user,
     required this.onPets,
+    required this.onBell,
   });
 
   void _openDiseaseAnalysis(BuildContext context) {
@@ -221,11 +252,7 @@ class _DashboardPage extends StatelessWidget {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const MediaUploadScreen(
-          petId: '',
-          petName: '',
-          species: '',
-        ),
+        builder: (_) => const BehaviorPetSelectionScreen(),
       ),
     );
   }
@@ -251,6 +278,14 @@ class _DashboardPage extends StatelessWidget {
         // Header
         Row(
           children: [
+            IconButton(
+              tooltip: 'Menu',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PetVisionMenuScreen()),
+              ),
+              icon: const Icon(Icons.menu_rounded, color: pvPurple),
+            ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,10 +315,14 @@ class _DashboardPage extends StatelessWidget {
                 ],
               ),
             ),
-            const CircleAvatar(
+            CircleAvatar(
               radius: 25,
               backgroundColor: pvLavender,
-              child: Icon(Icons.pets, color: pvPurple),
+              child: IconButton(
+                tooltip: 'Reminders',
+                onPressed: onBell,
+                icon: const Icon(Icons.notifications_none, color: pvPurple),
+              ),
             ),
           ],
         ),
@@ -309,7 +348,7 @@ class _DashboardPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Healthy pets, happier days.',
+                      'Healthy Pets\nHappy Life ♥',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 21,
@@ -318,7 +357,7 @@ class _DashboardPage extends StatelessWidget {
                     ),
                     SizedBox(height: 6),
                     Text(
-                      'Manage care, records and AI analysis.',
+                      'Care, records and AI analysis in one place.',
                       style: TextStyle(color: Colors.white70),
                     ),
                   ],
@@ -333,7 +372,38 @@ class _DashboardPage extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(height: 26),
+        const SizedBox(height: 20),
+
+        const Text('Quick Access', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: pvInk)),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _AccessItem(
+              icon: Icons.add_circle_outline, label: 'Add Pet',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AddPetScreen(user: user))),
+            ),
+            _AccessItem(icon: Icons.pets, label: 'My Pets', onTap: onPets),
+            _AccessItem(
+              icon: Icons.local_hospital_outlined, label: 'Vet Services',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FindVetScreen())),
+            ),
+            _AccessItem(
+              icon: Icons.lightbulb_outline, label: 'Care Tips',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CareTipsScreen())),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 20),
+
+        const OnlineConsultationCard(),
+
+        const SizedBox(height: 22),
+
+        const YourAppointmentsSection(),
+
+        const SizedBox(height: 20),
 
         // Quick Actions
         const Text(
@@ -387,32 +457,28 @@ class _DashboardPage extends StatelessWidget {
               icon: Icons.calendar_month_outlined,
               title: 'Find a Veterinarian',
               sub: 'Verified doctors and appointments',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PetOwnerMarketplaceScreen())),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FindVetScreen())),
             ),
 
             _QuickCard(
               icon: Icons.content_cut,
               title: 'Grooming & Boarding',
               sub: 'Browse and request pet services',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PetOwnerMarketplaceScreen())),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PetOwnerMarketplaceScreen(initialIndex: 1))),
             ),
 
             _QuickCard(
               icon: Icons.medical_services_outlined,
               title: 'Health Records',
               sub: 'View medical records',
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Open Health tab to view records.',
-                    ),
-                  ),
-                );
-              },
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HealthRecordsScreen(ownerId: user.uid))),
             ),
           ],
         ),
+
+        const SizedBox(height: 12),
+
+        const SendMessageTile(),
 
         const SizedBox(height: 26),
 
@@ -444,6 +510,31 @@ class _DashboardPage extends StatelessWidget {
       ],
     );
   }
+}
+
+class _AccessItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _AccessItem({required this.icon, required this.label, required this.onTap});
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(16),
+    child: SizedBox(
+      width: 76,
+      child: Column(children: [
+        Container(
+          width: 58, height: 58,
+          decoration: BoxDecoration(color: pvLavender, borderRadius: BorderRadius.circular(18)),
+          child: Icon(icon, color: pvPurple, size: 28),
+        ),
+        const SizedBox(height: 6),
+        Text(label, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pvInk)),
+      ]),
+    ),
+  );
 }
 
 class _QuickCard extends StatelessWidget {
@@ -584,130 +675,6 @@ class _EmptyPets extends StatelessWidget {
   );
 }
 
-class AddPetScreen extends StatefulWidget {
-  final User user;
-  const AddPetScreen({super.key, required this.user});
-  @override
-  State<AddPetScreen> createState() => _AddPetScreenState();
-}
-
-class _AddPetScreenState extends State<AddPetScreen> {
-  final name = TextEditingController();
-  final type = TextEditingController();
-  Uint8List? imageBytes;
-  String? imageName;
-  bool saving = false;
-  bool compressing = false;
-
-  Future<Uint8List> compress(Uint8List bytes) async {
-    Uint8List result = bytes;
-    for (final config in [
-      {'width': 1600, 'quality': 75},
-      {'width': 1280, 'quality': 65},
-      {'width': 1024, 'quality': 50},
-    ]) {
-      result = await FlutterImageCompress.compressWithList(
-        bytes,
-        minWidth: config['width']!, minHeight: config['width']!,
-        quality: config['quality']!, format: CompressFormat.jpeg, keepExif: false,
-      );
-      if (result.length <= 1024 * 1024) break;
-    }
-    if (result.isEmpty) throw Exception('Image compression failed.');
-    return result;
-  }
-
-  Future<void> pick() async {
-    try {
-      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
-      if (file == null) return;
-      setState(() => compressing = true);
-      final bytes = await file.readAsBytes();
-      final ready = kIsWeb ? bytes : await compress(bytes);
-      if (!mounted) return;
-      setState(() {
-        imageBytes = ready;
-        imageName = 'pet_${DateTime.now().millisecondsSinceEpoch}.jpg';
-        compressing = false;
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() => compressing = false);
-        message('Image selection error: $e');
-      }
-    }
-  }
-
-  Future<void> save() async {
-    if (name.text.trim().isEmpty || type.text.trim().isEmpty || imageBytes == null) {
-      message('Please enter pet name, type and select an image.');
-      return;
-    }
-    setState(() => saving = true);
-    try {
-      await context.read<PetProvider>().addPet(
-        ownerId: widget.user.uid,
-        name: name.text,
-        type: type.text,
-        imageBytes: imageBytes!,
-        fileName: imageName!,
-      );
-      if (!mounted) return;
-      message('Pet saved successfully!');
-      Navigator.pop(context);
-    } catch (e) {
-      message('Pet save error: $e');
-    } finally {
-      if (mounted) setState(() => saving = false);
-    }
-  }
-
-  void message(String text) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  @override
-  void dispose() {
-    name.dispose();
-    type.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Add Your Pet')),
-    body: ListView(padding: const EdgeInsets.all(20), children: [
-      Center(
-        child: InkWell(
-          onTap: saving || compressing ? null : pick,
-          borderRadius: BorderRadius.circular(22),
-          child: Container(
-            height: 170, width: 170,
-            decoration: BoxDecoration(color: pvLavender, borderRadius: BorderRadius.circular(22), border: Border.all(color: pvPurple.withOpacity(.25))),
-            child: compressing
-                ? const Center(child: CircularProgressIndicator(color: pvPurple))
-                : imageBytes == null
-                ? const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(Icons.add_a_photo_outlined, size: 42, color: pvPurple),
-              SizedBox(height: 8), Text('Select Pet Image'),
-            ])
-                : ClipRRect(borderRadius: BorderRadius.circular(21), child: Image.memory(imageBytes!, fit: BoxFit.cover)),
-          ),
-        ),
-      ),
-      const SizedBox(height: 22),
-      TextField(controller: name, decoration: const InputDecoration(labelText: 'Pet Name', prefixIcon: Icon(Icons.pets))),
-      const SizedBox(height: 14),
-      TextField(controller: type, decoration: const InputDecoration(labelText: 'Pet Type (Dog, Cat etc.)', prefixIcon: Icon(Icons.category_outlined))),
-      const SizedBox(height: 22),
-      ElevatedButton(
-        onPressed: saving || compressing ? null : save,
-        child: saving ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Upload Image & Save Pet'),
-      ),
-    ]),
-  );
-}
-
 class _ProfilePage extends StatelessWidget {
   final User user;
   const _ProfilePage({required this.user});
@@ -722,9 +689,12 @@ class _ProfilePage extends StatelessWidget {
     const SizedBox(height: 5),
     Text(user.email ?? '', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
     const SizedBox(height: 26),
-    const _ProfileTile(icon: Icons.person_outline, title: 'Account information'),
-    const _ProfileTile(icon: Icons.security_outlined, title: 'Privacy & security'),
-    const _ProfileTile(icon: Icons.help_outline, title: 'Help & support'),
+    _ProfileTile(icon: Icons.person_outline, title: 'Account information',
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountInfoScreen()))),
+    _ProfileTile(icon: Icons.security_outlined, title: 'Privacy & security',
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacySecurityScreen()))),
+    _ProfileTile(icon: Icons.help_outline, title: 'Help & support',
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpSupportScreen()))),
     const SizedBox(height: 16),
     OutlinedButton.icon(
       onPressed: () => context.read<pv_auth.AuthProvider>().signOut(),
@@ -738,10 +708,11 @@ class _ProfilePage extends StatelessWidget {
 class _ProfileTile extends StatelessWidget {
   final IconData icon;
   final String title;
-  const _ProfileTile({required this.icon, required this.title});
+  final VoidCallback onTap;
+  const _ProfileTile({required this.icon, required this.title, required this.onTap});
   @override
   Widget build(BuildContext context) => Card(
     color: Colors.white, elevation: 0,
-    child: ListTile(leading: Icon(icon, color: pvPurple), title: Text(title), trailing: const Icon(Icons.chevron_right)),
+    child: ListTile(leading: Icon(icon, color: pvPurple), title: Text(title), trailing: const Icon(Icons.chevron_right), onTap: onTap),
   );
 }

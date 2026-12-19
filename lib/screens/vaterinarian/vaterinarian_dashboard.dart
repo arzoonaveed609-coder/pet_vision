@@ -1,15 +1,82 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:pet_vision/cloudinary_service.dart';
+import 'package:pet_vision/screens/consultation/consultation_screens.dart';
+import 'package:pet_vision/screens/shared/pv_widgets.dart';
 import 'package:pet_vision/screens/shared/role_widgets.dart';
+import 'package:pet_vision/services/location_service.dart';
+import 'package:pet_vision/theme/petvision_theme.dart';
 
-class VeterinarianDashboard extends StatelessWidget {
+class VeterinarianDashboard extends StatefulWidget {
   final User user;
   final Map<String, dynamic> profile;
   const VeterinarianDashboard({super.key, required this.user, required this.profile});
+  @override
+  State<VeterinarianDashboard> createState() => _VeterinarianDashboardState();
+}
+
+class _VeterinarianDashboardState extends State<VeterinarianDashboard> with WidgetsBindingObserver {
+  DocumentReference<Map<String, dynamic>> get _ref =>
+      FirebaseFirestore.instance.collection('users').doc(widget.user.uid);
+
+  /// Presence flag shown to pet owners in the consultation chat ("Online").
+  void _presence(bool online) {
+    _ref.set({'isOnline': online, 'lastActive': FieldValue.serverTimestamp()}, SetOptions(merge: true)).catchError((_) {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _presence(true);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _presence(false);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _presence(state == AppLifecycleState.resumed);
+  }
+
+  Future<void> _updatePhoto() async {
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80, maxWidth: 1200);
+      if (file == null) return;
+      final url = await CloudinaryService.uploadImage(await file.readAsBytes(), 'vet_${widget.user.uid}.jpg');
+      await _ref.set({'photoUrl': url}, SetOptions(merge: true));
+      if (mounted) pvSnack(context, 'Profile photo updated.');
+    } catch (e) {
+      if (mounted) pvSnack(context, 'Could not update photo: $e');
+    }
+  }
+
+  Future<void> _updateLocation() async {
+    try {
+      final r = await LocationService.current();
+      await _ref.set({
+        'latitude': r.lat,
+        'longitude': r.lng,
+        if ('${widget.profile['city'] ?? ''}'.isEmpty && r.label != 'Current location') 'city': r.label,
+      }, SetOptions(merge: true));
+      if (mounted) pvSnack(context, 'Clinic location updated.');
+    } on LocationException catch (e) {
+      if (mounted) pvSnack(context, e.message);
+    } catch (e) {
+      if (mounted) pvSnack(context, 'Could not update location: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final user = widget.user;
+    final profile = widget.profile;
     final approved = profile['verificationStatus'] == 'approved';
     return RoleScaffold(
       title: 'Veterinarian Portal',
@@ -25,107 +92,100 @@ class VeterinarianDashboard extends StatelessWidget {
         const SectionTitle('Professional profile'),
         InfoCard(items: {
           'Name': profile['fullName'] ?? '',
+          'Clinic': profile['clinicName'] ?? 'Not provided',
+          'City / Area': profile['city'] ?? 'Not provided',
           'Qualification': profile['qualification'] ?? 'Not provided',
           'Experience': profile['experience'] ?? 'Not provided',
           'Verification': approved ? 'Verified' : 'Pending admin verification',
         }),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined, color: pvPurple),
+              title: const Text('Update profile photo'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _updatePhoto,
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.my_location, color: pvPurple),
+              title: const Text('Update clinic location'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _updateLocation,
+            ),
+          ]),
+        ),
       ],
     );
   }
 }
 
 class _AppointmentManager extends StatelessWidget {
-  final String userId; final bool veterinarian, enabled;
+  final String userId;
+  final bool veterinarian, enabled;
   const _AppointmentManager({required this.userId, required this.veterinarian, required this.enabled});
+
   @override
   Widget build(BuildContext context) {
-    final query = FirebaseFirestore.instance.collection('appointments')
+    final query = FirebaseFirestore.instance
+        .collection('appointments')
         .where(veterinarian ? 'veterinarianId' : 'ownerId', isEqualTo: userId);
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: query.orderBy('createdAt', descending: true).snapshots(),
+      stream: query.snapshots(),
       builder: (context, snap) {
         if (snap.hasError) return Text('Unable to load appointments: ${snap.error}');
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-        if (snap.data!.docs.isEmpty) return const Card(child: ListTile(title: Text('No appointment requests yet.')));
-        return Column(children: snap.data!.docs.map((d) {
-          final x = d.data(); final status = (x['status'] ?? 'pending').toString();
-          return Card(child: ListTile(
-            title: Text('${x['petName'] ?? 'Pet'} • ${x['ownerName'] ?? 'Pet owner'}'),
-            subtitle: Text('${x['reason'] ?? 'Consultation'}\nStatus: $status'),
-            isThreeLine: true,
-            trailing: veterinarian && enabled && status != 'rejected' && status != 'completed'
-                ? PopupMenuButton<String>(
-                onSelected: (v) {
-                  if (v == 'consultation') {
-                    _showConsultationDialog(context, d.reference, x);
-                  } else {
-                    d.reference.update({'status': v, 'updatedAt': FieldValue.serverTimestamp()});
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (status == 'pending') const PopupMenuItem(value: 'accepted', child: Text('Accept')),
-                  if (status == 'pending') const PopupMenuItem(value: 'rejected', child: Text('Reject')),
-                  if (status == 'accepted') const PopupMenuItem(value: 'consultation', child: Text('Add diagnosis / prescription')),
-                ])
-                : null,
-          ));
-        }).toList());
+        final docs = snap.data!.docs.toList()
+          ..sort((a, b) => (tsToDate(b.data()['createdAt']) ?? DateTime.now())
+              .compareTo(tsToDate(a.data()['createdAt']) ?? DateTime.now()));
+        if (docs.isEmpty) return const Card(child: ListTile(title: Text('No appointment requests yet.')));
+        return Column(
+            children: docs.map((d) {
+              final x = d.data();
+              final status = (x['status'] ?? 'pending').toString();
+              final date = tsToDate(x['appointmentDate']);
+              final when = date == null ? '' : '\n${fmtDateShort(date)} • ${x['timeSlot'] ?? fmtClock(date)}';
+              return Card(
+                  child: ListTile(
+                    title: Text('${x['petName'] ?? 'Pet'} • ${x['ownerName'] ?? 'Pet owner'}'),
+                    subtitle: Text('${x['reason'] ?? 'Consultation'}$when\nStatus: $status'),
+                    isThreeLine: true,
+                    onTap: status == 'accepted' || status == 'completed' ? () => openConsultationChat(context, d.id) : null,
+                    trailing: veterinarian && enabled && status != 'rejected'
+                        ? PopupMenuButton<String>(
+                        onSelected: (v) {
+                          if (v == 'chat') {
+                            openConsultationChat(context, d.id);
+                          } else if (v == 'consultation') {
+                            Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => PrescriptionScreen(appointmentId: d.id, editable: true)));
+                          } else if (v == 'view') {
+                            Navigator.push(
+                                context, MaterialPageRoute(builder: (_) => ConsultationDetailsScreen(appointmentId: d.id)));
+                          } else {
+                            d.reference.update({'status': v, 'updatedAt': FieldValue.serverTimestamp()});
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          if (status == 'pending') const PopupMenuItem(value: 'accepted', child: Text('Accept')),
+                          if (status == 'pending') const PopupMenuItem(value: 'rejected', child: Text('Reject')),
+                          if (status == 'accepted') const PopupMenuItem(value: 'chat', child: Text('Open consultation chat')),
+                          if (status == 'accepted')
+                            const PopupMenuItem(value: 'consultation', child: Text('Add diagnosis / prescription')),
+                          if (status == 'completed') const PopupMenuItem(value: 'chat', child: Text('Open consultation chat')),
+                          if (status == 'completed') const PopupMenuItem(value: 'view', child: Text('Consultation details')),
+                          if (status == 'completed')
+                            const PopupMenuItem(value: 'consultation', child: Text('Edit diagnosis / prescription')),
+                        ])
+                        : null,
+                  ));
+            }).toList());
       },
     );
   }
-}
-
-Future<void> _showConsultationDialog(
-    BuildContext context,
-    DocumentReference<Map<String, dynamic>> appointmentRef,
-    Map<String, dynamic> appointment,
-    ) async {
-  final diagnosis = TextEditingController();
-  final treatment = TextEditingController();
-  final prescription = TextEditingController();
-  final formKey = GlobalKey<FormState>();
-  await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
-    title: const Text('Consultation notes'),
-    content: SizedBox(width: 380, child: Form(key: formKey, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      TextFormField(controller: diagnosis, decoration: const InputDecoration(labelText: 'Diagnosis / observations'), validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null),
-      const SizedBox(height: 10),
-      TextField(controller: treatment, decoration: const InputDecoration(labelText: 'Treatment / advice'), maxLines: 3),
-      const SizedBox(height: 10),
-      TextField(controller: prescription, decoration: const InputDecoration(labelText: 'Prescription details (if applicable)'), maxLines: 2),
-    ])))),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-      ElevatedButton(onPressed: () async {
-        if (!(formKey.currentState?.validate() ?? false)) return;
-        try {
-          final record = {
-            'appointmentId': appointmentRef.id,
-            'ownerId': appointment['ownerId'],
-            'petId': appointment['petId'],
-            'petName': appointment['petName'],
-            'veterinarianId': appointment['veterinarianId'],
-            'diagnosis': diagnosis.text.trim(),
-            'treatment': treatment.text.trim(),
-            'prescription': prescription.text.trim(),
-            'createdAt': FieldValue.serverTimestamp(),
-          };
-          await FirebaseFirestore.instance.collection('medicalRecords').add(record);
-          await appointmentRef.update({
-            'status': 'completed',
-            'diagnosis': diagnosis.text.trim(),
-            'treatment': treatment.text.trim(),
-            'prescription': prescription.text.trim(),
-            'completedAt': FieldValue.serverTimestamp(),
-          });
-          if (dialogContext.mounted) Navigator.pop(dialogContext);
-          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Consultation saved to pet medical history.')));
-        } catch (e) {
-          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save consultation: $e')));
-        }
-      }, child: const Text('Save consultation')),
-    ],
-  ));
-  diagnosis.dispose(); treatment.dispose(); prescription.dispose();
 }
 
 class _VeterinarianMedicalRecords extends StatelessWidget {

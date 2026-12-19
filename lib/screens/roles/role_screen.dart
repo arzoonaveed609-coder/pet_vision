@@ -10,6 +10,7 @@ import 'package:pet_vision/screens/service_provider/service_provider_dashboard.d
 import 'package:pet_vision/screens/admin/admin_dashboard.dart';
 import 'package:pet_vision/providers/auth_provider.dart' as pv_auth;
 import 'package:pet_vision/main.dart' show PetVisionShell;
+import 'package:pet_vision/services/location_service.dart';
 
 class RoleGate extends StatelessWidget {
   final User user;
@@ -51,12 +52,22 @@ class _RoleSetupScreenState extends State<RoleSetupScreen> {
   final _qualification = TextEditingController();
   final _experience = TextEditingController();
   final _business = TextEditingController();
+  final _clinic = TextEditingController();
+  final _city = TextEditingController();
+  double? _lat, _lng;
+  bool _locating = false;
   String _role = 'pet_owner';
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    _name.text = widget.user.displayName ?? '';
+  }
+
+  @override
   void dispose() {
-    _name.dispose(); _qualification.dispose(); _experience.dispose(); _business.dispose();
+    _name.dispose(); _qualification.dispose(); _experience.dispose(); _business.dispose(); _clinic.dispose(); _city.dispose();
     super.dispose();
   }
 
@@ -80,11 +91,31 @@ class _RoleSetupScreenState extends State<RoleSetupScreen> {
         extra: {
           if (_role == 'veterinarian') 'qualification': _qualification.text.trim(),
           if (_role == 'veterinarian') 'experience': _experience.text.trim(),
+          if (_role == 'veterinarian') 'clinicName': _clinic.text.trim(),
+          if (_role == 'veterinarian') 'city': _city.text.trim(),
+          if (_role == 'veterinarian' && _lat != null) 'latitude': _lat,
+          if (_role == 'veterinarian' && _lng != null) 'longitude': _lng,
           if (_role == 'service_provider') 'businessName': _business.text.trim(),
         },
       );
     } catch (e) { _show('Could not save profile: $e'); }
     finally { if (mounted) setState(() => _saving = false); }
+  }
+
+  Future<void> _captureLocation() async {
+    setState(() => _locating = true);
+    try {
+      final r = await LocationService.current();
+      setState(() { _lat = r.lat; _lng = r.lng; });
+      if (_city.text.trim().isEmpty && r.label != 'Current location') _city.text = r.label;
+      _show('Clinic location saved.');
+    } on LocationException catch (e) {
+      _show(e.message);
+    } catch (e) {
+      _show('Could not get location: $e');
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
   void _show(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
@@ -121,6 +152,16 @@ class _RoleSetupScreenState extends State<RoleSetupScreen> {
             TextField(controller: _qualification, decoration: const InputDecoration(labelText: 'Qualification / License details')),
             const SizedBox(height: 14),
             TextField(controller: _experience, decoration: const InputDecoration(labelText: 'Years of experience')),
+            const SizedBox(height: 14),
+            TextField(controller: _clinic, decoration: const InputDecoration(labelText: 'Clinic name', prefixIcon: Icon(Icons.local_hospital_outlined))),
+            const SizedBox(height: 14),
+            TextField(controller: _city, decoration: const InputDecoration(labelText: 'City / Area', prefixIcon: Icon(Icons.location_city_outlined))),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _locating ? null : _captureLocation,
+              icon: Icon(_lat == null ? Icons.my_location : Icons.check_circle, color: pvPurple),
+              label: Text(_lat == null ? 'Use my current location as clinic location' : 'Clinic location captured'),
+            ),
           ],
           if (_role == 'service_provider') ...[
             const SizedBox(height: 14),

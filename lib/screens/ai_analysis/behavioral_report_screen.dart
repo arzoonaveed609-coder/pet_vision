@@ -1,11 +1,15 @@
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class BehavioralReportScreen extends StatelessWidget {
   final String reportId;
   final String petName;
   final String species;
   final Map<String, dynamic> result;
+  final String mediaUrl;
+  final String mediaType;
+  final String reportDate;
 
   const BehavioralReportScreen({
     super.key,
@@ -13,6 +17,9 @@ class BehavioralReportScreen extends StatelessWidget {
     required this.petName,
     required this.species,
     required this.result,
+    this.mediaUrl = '',
+    this.mediaType = 'video',
+    this.reportDate = '',
   });
 
   String get mood {
@@ -54,7 +61,7 @@ class BehavioralReportScreen extends StatelessWidget {
         foregroundColor: Colors.white,
         elevation: 0,
         title: const Text(
-          'Pet Behavior Analysis',
+          'Behaviour Report',
           style: TextStyle(
             fontWeight: FontWeight.w600,
           ),
@@ -105,7 +112,68 @@ class BehavioralReportScreen extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 28),
+          if (reportDate.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Center(child: Text(reportDate, style: const TextStyle(color: Colors.grey))),
+          ],
+
+          const SizedBox(height: 20),
+
+          if (mediaUrl.isNotEmpty && mediaType == 'image') ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.network(
+                mediaUrl,
+                height: 190,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(
+                  height: 100,
+                  child: Center(child: Icon(Icons.broken_image_outlined)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+          ],
+
+          if (mediaUrl.isNotEmpty && mediaType == 'video') ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: lavender,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.videocam, color: purple, size: 28),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text('Video Link', style: TextStyle(
+                      color: ink, fontWeight: FontWeight.bold, fontSize: 16,
+                    )),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final uri = Uri.tryParse(mediaUrl);
+                      if (uri == null || !await canLaunchUrl(uri)) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Video link could not be opened.')),
+                          );
+                        }
+                        return;
+                      }
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    },
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Open Video'),
+                    style: FilledButton.styleFrom(backgroundColor: purple),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+          ],
 
           Text(
             petName,
@@ -232,6 +300,30 @@ class BehavioralReportScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: lavender,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Report Summary', style: TextStyle(
+                  color: ink, fontWeight: FontWeight.bold, fontSize: 16,
+                )),
+                const SizedBox(height: 8),
+                Text(
+                  (result['summary'] ?? result['insights'] ??
+                      result['recommendation'] ?? mood).toString(),
+                  style: const TextStyle(color: ink, height: 1.45),
                 ),
               ],
             ),

@@ -29,6 +29,7 @@ class _DiseaseAnalysisScreenState
   final TextEditingController _durationController =
   TextEditingController();
 
+  String _diseaseCategory = 'Skin Issue';
   String? _problemTrend;
   bool? _isUnderTreatment;
 
@@ -45,6 +46,8 @@ class _DiseaseAnalysisScreenState
 
   Map<String, dynamic>? report;
   String? errorMessage;
+  bool reportSaved = false;
+  bool isSavingReport = false;
 
   static const Color purple = Color(0xFF7652C8);
   static const Color lavender = Color(0xFFF0EBFA);
@@ -98,7 +101,7 @@ class _DiseaseAnalysisScreenState
     }
 
     if (selectedImage == null || selectedFileName == null) {
-      _showMessage('Please select a skin image first.');
+      _showMessage('Please select a pet image first.');
       return;
     }
 
@@ -117,6 +120,7 @@ class _DiseaseAnalysisScreenState
       isUploading = true;
       isAnalyzing = false;
       report = null;
+      reportSaved = false;
       errorMessage = null;
       uploadedImageUrl = null;
     });
@@ -151,6 +155,7 @@ class _DiseaseAnalysisScreenState
         mediaType: 'image',
         fileName: selectedFileName!,
         questionnaire: {
+          'diseaseCategory': _diseaseCategory,
           'reportedProblem': _problemController.text.trim(),
           'problemDuration': _durationController.text.trim(),
           'problemTrend': _problemTrend,
@@ -178,6 +183,43 @@ class _DiseaseAnalysisScreenState
           '',
         );
       });
+    }
+  }
+
+  Future<void> _saveReport() async {
+    if (report == null || isSavingReport || reportSaved) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || selectedPetId == null) {
+      _showMessage('Please login and select a pet first.');
+      return;
+    }
+    setState(() => isSavingReport = true);
+    try {
+      await FirebaseFirestore.instance.collection('diseaseAnalyses').add({
+        'ownerId': user.uid,
+        'petId': selectedPetId,
+        'petName': selectedPetName,
+        'species': selectedSpecies,
+        'mediaUrl': uploadedImageUrl,
+        'fileName': selectedFileName,
+        'mediaType': 'image',
+        'questionnaire': {
+          'diseaseCategory': _diseaseCategory,
+          'reportedProblem': _problemController.text.trim(),
+          'problemDuration': _durationController.text.trim(),
+          'problemTrend': _problemTrend,
+          'currentlyUnderTreatment': _isUnderTreatment,
+        },
+        'result': report,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      setState(() => reportSaved = true);
+      _showMessage('Disease analysis report saved.');
+    } catch (e) {
+      if (mounted) _showMessage('Could not save report: $e');
+    } finally {
+      if (mounted) setState(() => isSavingReport = false);
     }
   }
 
@@ -718,6 +760,24 @@ class _DiseaseAnalysisScreenState
           report!['limitations'],
         ),
 
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: isSavingReport || reportSaved ? null : _saveReport,
+            icon: isSavingReport
+                ? const SizedBox(width: 18, height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : Icon(reportSaved ? Icons.check : Icons.save_alt),
+            label: Text(reportSaved ? 'Report Saved' : 'Save Report'),
+            style: FilledButton.styleFrom(
+              backgroundColor: purple,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 12),
         const Text(
           'Important: This AI report provides only preliminary '
               'visual observations. It cannot confirm a disease or '
@@ -839,7 +899,7 @@ class _DiseaseAnalysisScreenState
                       ),
                       SizedBox(height: 12),
                       Text(
-                        'Pet Skin Health Check',
+                        'AI-Based Disease Detection',
                         style: TextStyle(
                           color: ink,
                           fontSize: 20,
@@ -848,8 +908,7 @@ class _DiseaseAnalysisScreenState
                       ),
                       SizedBox(height: 7),
                       Text(
-                        'Upload a clear picture of your pet’s skin '
-                            'to receive preliminary AI observations.',
+                        'Select a concern and upload a clear image. AI results depend on the configured disease-analysis backend.',
                         style: TextStyle(
                           color: Colors.black54,
                           height: 1.5,
@@ -918,6 +977,7 @@ class _DiseaseAnalysisScreenState
                           data['type']?.toString() ?? 'Unknown';
 
                       report = null;
+                      reportSaved = false;
                       errorMessage = null;
                       selectedImage = null;
                       selectedFileName = null;
@@ -933,13 +993,23 @@ class _DiseaseAnalysisScreenState
 
                 const SizedBox(height: 24),
 
+                const Text('Select Disease / Concern', style: TextStyle(color: ink, fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: _diseaseCategory,
+                  decoration: InputDecoration(filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
+                  items: const ['Skin Issue', 'Ear Infection', 'Eye Problem', 'Digestive Issue', 'Respiratory Issue', 'Other'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                  onChanged: isBusy ? null : (v) { if (v != null) setState(() { _diseaseCategory = v; report = null; reportSaved = false; }); },
+                ),
+                const SizedBox(height: 20),
+
                 // Questionnaire added here
                 _buildQuestionnaire(),
 
                 const SizedBox(height: 24),
 
                 const Text(
-                  'Upload Skin Image',
+                  'Upload Pet Image',
                   style: TextStyle(
                     color: ink,
                     fontWeight: FontWeight.bold,
@@ -1081,7 +1151,7 @@ class _DiseaseAnalysisScreenState
                           ? 'Uploading Image...'
                           : isAnalyzing
                           ? 'Analyzing Image...'
-                          : 'Analyze Skin Image',
+                          : 'Analyze Pet Image',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -1137,11 +1207,17 @@ class _DiseaseAnalysisScreenState
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Text(
-                            errorMessage!,
-                            style: TextStyle(
-                              color: Colors.red.shade800,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(errorMessage!, style: TextStyle(color: Colors.red.shade800)),
+                              const SizedBox(height: 8),
+                              TextButton.icon(
+                                onPressed: isBusy || selectedImage == null ? null : _uploadAndAnalyze,
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('Retry Analysis'),
+                              ),
+                            ],
                           ),
                         ),
                       ],
