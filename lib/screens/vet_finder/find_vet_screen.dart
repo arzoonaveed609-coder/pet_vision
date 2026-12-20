@@ -329,62 +329,175 @@ class _NearbyVetsScreenState extends State<NearbyVetsScreen> {
 
 class _VetCard extends StatelessWidget {
   final VetInfo vet;
+
   const _VetCard({required this.vet});
+
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFDCEBEC))),
-    child: Row(children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: SizedBox(
-          width: 86,
-          height: 96,
-          child: Stack(fit: StackFit.expand, children: [
-            vet.photoUrl.isNotEmpty
-                ? Image.network(vet.photoUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(color: pvTealSoft, child: const Icon(Icons.person, color: pvTeal, size: 40)))
-                : Container(color: pvTealSoft, child: const Icon(Icons.person, color: pvTeal, size: 40)),
-            const Positioned(right: 4, top: 4, child: Icon(Icons.verified, color: pvGreen, size: 20)),
-          ]),
-        ),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(vet.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: pvInk)),
-          Text(vet.clinic, style: const TextStyle(color: Colors.black54)),
-          const SizedBox(height: 4),
-          Row(children: [
-            const Icon(Icons.star, color: Color(0xFFF5B301), size: 17),
-            const SizedBox(width: 3),
-            Flexible(child: Text(vet.ratingText, style: const TextStyle(fontSize: 13))),
-          ]),
-          if (vet.distanceKm != null)
-            Row(children: [
-              const Icon(Icons.location_on, color: Colors.black45, size: 17),
-              const SizedBox(width: 3),
-              Text('${vet.distanceKm!.toStringAsFixed(1)} km', style: const TextStyle(fontSize: 13)),
-            ]),
-          const SizedBox(height: 6),
-          Align(
-            alignment: Alignment.centerRight,
-            child: ElevatedButton(
-              onPressed: () =>
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => VetProfileScreen(vet: vet))),
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: pvTeal,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-              child: const Text('View Profile'),
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: const Color(0xFFDCEBEC)),
+    ),
+    child: Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: SizedBox(
+            width: 86,
+            height: 110,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                vet.photoUrl.isNotEmpty
+                    ? Image.network(
+                  vet.photoUrl,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: pvTealSoft,
+                    child: const Icon(
+                      Icons.person,
+                      color: pvTeal,
+                      size: 40,
+                    ),
+                  ),
+                )
+                    : Container(
+                  color: pvTealSoft,
+                  child: const Icon(
+                    Icons.person,
+                    color: pvTeal,
+                    size: 40,
+                  ),
+                ),
+
+                if (vet.isVerified)
+                  const Positioned(
+                    right: 4,
+                    top: 4,
+                    child: Icon(
+                      Icons.verified,
+                      color: pvGreen,
+                      size: 20,
+                    ),
+                  ),
+              ],
             ),
           ),
-        ]),
-      ),
-    ]),
+        ),
+
+        const SizedBox(width: 12),
+
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                vet.name,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: pvInk,
+                ),
+              ),
+
+              Text(
+                vet.clinic,
+                style: const TextStyle(color: Colors.black54),
+              ),
+
+              const SizedBox(height: 5),
+
+              Text(
+                'Qualification: ${vet.qualification}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.black54,
+                ),
+              ),
+
+              Text(
+                'Experience: ${vet.experienceText}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.black54,
+                ),
+              ),
+
+              Text(
+                'City: ${vet.city}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.black54,
+                ),
+              ),
+
+              const SizedBox(height: 5),
+
+              Row(
+                children: [
+                  const Icon(
+                    Icons.star,
+                    color: Color(0xFFF5B301),
+                    size: 17,
+                  ),
+                  const SizedBox(width: 3),
+                  Flexible(
+                    child: Text(
+                      vet.ratingText,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+
+              if (vet.distanceKm != null)
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on,
+                      color: Colors.black45,
+                      size: 17,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      '${vet.distanceKm!.toStringAsFixed(1)} km',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+
+              const SizedBox(height: 6),
+
+              Align(
+                alignment: Alignment.centerRight,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => VetProfileScreen(vet: vet),
+                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: pvTeal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text('View Profile'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
   );
 }
