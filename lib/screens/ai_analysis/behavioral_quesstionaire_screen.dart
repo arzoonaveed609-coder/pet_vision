@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 import 'ai_analysis_screen.dart';
@@ -46,22 +47,32 @@ class _BehaviorQuestionnaireScreenState
     super.dispose();
   }
 
+  // Text field with optional numeric keyboard
   Widget buildField(
       String label,
-      TextEditingController controller,
-      ) {
+      TextEditingController controller, {
+        bool isNumber = false,
+        bool isRequired = false,
+      }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: TextField(
         controller: controller,
+        keyboardType: isNumber
+            ? const TextInputType.numberWithOptions(decimal: true)
+            : TextInputType.text,
         decoration: InputDecoration(
           labelText: label,
           border: const OutlineInputBorder(),
+          suffixIcon: isRequired
+              ? const Icon(Icons.star, size: 10, color: Colors.red)
+              : null,
         ),
       ),
     );
   }
 
+  // Dropdown field
   Widget buildDropdown(
       String label,
       String value,
@@ -87,22 +98,43 @@ class _BehaviorQuestionnaireScreenState
     );
   }
 
+  // Validate and continue
   void continueToAnalysis() {
-    if (ageController.text.trim().isEmpty ||
-        behaviorController.text.trim().isEmpty) {
+    final ageText = ageController.text.trim();
+    final behavior = behaviorController.text.trim();
+
+    // Validate age
+    final double? age = double.tryParse(ageText);
+
+    if (ageText.isEmpty || age == null || !age.isFinite || age <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Please enter pet age and behaviour details.',
+            'Please enter a valid pet age (e.g. 2 or 1.5).',
           ),
+          backgroundColor: Colors.red,
         ),
       );
       return;
     }
 
+    // Validate behaviour description
+    if (behavior.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please describe your pet behaviour.',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    // Questionnaire answers
     final answers = {
-      'petAge': ageController.text.trim(),
-      'behaviorDescription': behaviorController.text.trim(),
+      'petAge': age,
+      'behaviorDescription': behavior,
       'duration': duration,
       'appetite': appetite,
       'activity': activity,
@@ -110,6 +142,7 @@ class _BehaviorQuestionnaireScreenState
       'additionalNotes': notesController.text.trim(),
     };
 
+    // Navigate to AI analysis screen
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -146,13 +179,22 @@ class _BehaviorQuestionnaireScreenState
 
           const SizedBox(height: 20),
 
-          buildField('Pet age', ageController),
+          // Pet age - numeric input
+          buildField(
+            'Pet age (years)',
+            ageController,
+            isNumber: true,
+            isRequired: true,
+          ),
 
+          // Behaviour description
           buildField(
             'Describe the unusual behaviour',
             behaviorController,
+            isRequired: true,
           ),
 
+          // Duration
           buildDropdown(
             'When did it start?',
             duration,
@@ -169,6 +211,7 @@ class _BehaviorQuestionnaireScreenState
             },
           ),
 
+          // Appetite
           buildDropdown(
             'Eating behaviour',
             appetite,
@@ -185,6 +228,7 @@ class _BehaviorQuestionnaireScreenState
             },
           ),
 
+          // Activity
           buildDropdown(
             'Activity level',
             activity,
@@ -201,6 +245,7 @@ class _BehaviorQuestionnaireScreenState
             },
           ),
 
+          // Sleep
           buildDropdown(
             'Sleeping behaviour',
             sleep,
@@ -217,6 +262,7 @@ class _BehaviorQuestionnaireScreenState
             },
           ),
 
+          // Additional notes
           buildField(
             'Other symptoms or notes (optional)',
             notesController,
@@ -224,9 +270,20 @@ class _BehaviorQuestionnaireScreenState
 
           const SizedBox(height: 15),
 
-          ElevatedButton(
-            onPressed: continueToAnalysis,
-            child: const Text('Analyze Pet Behaviour'),
+          // Analyze button
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton(
+              onPressed: continueToAnalysis,
+              child: const Text(
+                'Analyze Pet Behaviour',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
           ),
         ],
       ),

@@ -298,9 +298,10 @@ class _NearbyVetsScreenState extends State<NearbyVetsScreen> {
       Expanded(
         child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: FirebaseFirestore.instance
-              .collection('users')
+              .collection('providerServices')
               .where('role', isEqualTo: 'veterinarian')
               .where('verificationStatus', isEqualTo: 'approved')
+              .where('available', isEqualTo: true)
               .snapshots(),
           builder: (context, snap) {
             if (snap.hasError) return Center(child: Text('Could not load veterinarians: ${snap.error}'));

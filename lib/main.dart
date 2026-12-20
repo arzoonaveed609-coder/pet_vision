@@ -13,7 +13,7 @@ import 'package:pet_vision/screens/remainders/reminders_screen.dart';
 import 'package:pet_vision/providers/ai_analysis_provider.dart';
 import 'package:pet_vision/providers/navigation_provider.dart';
 import 'package:pet_vision/providers/role_provider.dart';
-//import 'package:pet_vision/screens/roles/role_screens.dart';
+import 'package:pet_vision/screens/roles/role_screen.dart';
 import 'package:pet_vision/screens/auth/login_screen.dart';
 import 'package:pet_vision/screens/auth/splash_screen.dart';
 import 'package:pet_vision/screens/pet/add_pet_screen.dart';
@@ -130,40 +130,22 @@ class PetVisionApp extends StatelessWidget {
         ));
   }
 }
-
-class AuthGate extends StatefulWidget {
+class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
-  @override
-  State<AuthGate> createState() => _AuthGateState();
-}
-
-class _AuthGateState extends State<AuthGate> {
-  bool _splashDone = false;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(const Duration(milliseconds: 2200), () {
-      if (mounted) setState(() => _splashDone = true);
-    });
-  }
-
-  @override
-  void dispose() { _timer?.cancel(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
-        if (!_splashDone || snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
           return const SplashScreen();
         }
-        if (snapshot.hasError) {
-          return _ErrorPage(message: 'Authentication Error: ${snapshot.error}');
+
+        if (snapshot.data != null) {
+          return RoleGate(user: snapshot.data!);
         }
-        if (snapshot.data != null) return RoleGate(user: snapshot.data!);
+
         return const LoginScreen();
       },
     );
