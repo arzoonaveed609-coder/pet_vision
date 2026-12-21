@@ -187,7 +187,7 @@ class _PetVisionShellState extends State<PetVisionShell> {
         onBell: () => context.read<NavigationProvider>().select(3),
       ),
       _MyPetsPage(user: widget.user),
-      HealthTrackingScreen(ownerId: widget.user.uid),
+      const FindVetScreen(),
       const NotificationsScreen(),
       _ProfilePage(user: widget.user),
     ];
@@ -201,7 +201,11 @@ class _PetVisionShellState extends State<PetVisionShell> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.pets_outlined), selectedIcon: Icon(Icons.pets), label: 'My Pets'),
-          NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: 'Health'),
+          NavigationDestination(
+            icon: Icon(Icons.local_hospital_outlined),
+            selectedIcon: Icon(Icons.local_hospital),
+            label: 'Vet Services',
+          ),
           NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Notifications'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
@@ -264,9 +268,14 @@ class _DashboardPage extends StatelessWidget {
               tooltip: 'Menu',
               onPressed: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const PetVisionMenuScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const PetVisionMenuScreen(),
+                ),
               ),
-              icon: const Icon(Icons.menu_rounded, color: pvPurple),
+              icon: const Icon(
+                Icons.menu_rounded,
+                color: pvPurple,
+              ),
             ),
             Expanded(
               child: Column(
@@ -303,7 +312,10 @@ class _DashboardPage extends StatelessWidget {
               child: IconButton(
                 tooltip: 'Reminders',
                 onPressed: onBell,
-                icon: const Icon(Icons.notifications_none, color: pvPurple),
+                icon: const Icon(
+                  Icons.notifications_none,
+                  color: pvPurple,
+                ),
               ),
             ),
           ],
@@ -311,7 +323,7 @@ class _DashboardPage extends StatelessWidget {
 
         const SizedBox(height: 22),
 
-        // Welcome banner
+        // Welcome Banner
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -356,23 +368,57 @@ class _DashboardPage extends StatelessWidget {
 
         const SizedBox(height: 20),
 
-        const Text('Quick Access', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: pvInk)),
+        const Text(
+          'Quick Access',
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+            color: pvInk,
+          ),
+        ),
+
         const SizedBox(height: 12),
+
+        // Quick Access
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             _AccessItem(
-              icon: Icons.add_circle_outline, label: 'Add Pet',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AddPetScreen(user: user))),
+              icon: Icons.add_circle_outline,
+              label: 'Add Pet',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AddPetScreen(user: user),
+                ),
+              ),
             ),
-            _AccessItem(icon: Icons.pets, label: 'My Pets', onTap: onPets),
             _AccessItem(
-              icon: Icons.local_hospital_outlined, label: 'Vet Services',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FindVetScreen())),
+              icon: Icons.pets,
+              label: 'My Pets',
+              onTap: onPets,
             ),
             _AccessItem(
-              icon: Icons.lightbulb_outline, label: 'Care Tips',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CareTipsScreen())),
+              icon: Icons.favorite_border,
+              label: 'Health',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => HealthTrackingScreen(
+                    ownerId: user.uid,
+                  ),
+                ),
+              ),
+            ),
+            _AccessItem(
+              icon: Icons.lightbulb_outline,
+              label: 'Care Tips',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const CareTipsScreen(),
+                ),
+              ),
             ),
           ],
         ),
@@ -413,47 +459,60 @@ class _DashboardPage extends StatelessWidget {
               sub: 'Manage pet profiles',
               onTap: onPets,
             ),
-
             _QuickCard(
               icon: Icons.health_and_safety,
               title: 'Disease Analysis',
               sub: 'AI skin health check',
               onTap: () => _openDiseaseAnalysis(context),
             ),
-
             _QuickCard(
               icon: Icons.auto_awesome,
               title: 'Behaviour Analysis',
               sub: 'AI behaviour insights',
-              onTap: onPets,
+              onTap: () => _openBehaviorAnalysis(context),
             ),
-
             _QuickCard(
               icon: Icons.restaurant_menu,
               title: 'Food Recommendation',
               sub: 'AI personalized diet plan',
               onTap: () => _openFoodRecommendation(context),
             ),
-
             _QuickCard(
               icon: Icons.calendar_month_outlined,
               title: 'Find a Veterinarian',
               sub: 'Verified doctors and appointments',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FindVetScreen())),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const FindVetScreen(),
+                ),
+              ),
             ),
-
             _QuickCard(
               icon: Icons.content_cut,
               title: 'Grooming & Boarding',
               sub: 'Browse and request pet services',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PetOwnerMarketplaceScreen(initialIndex: 1))),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const PetOwnerMarketplaceScreen(
+                    initialIndex: 1,
+                  ),
+                ),
+              ),
             ),
-
             _QuickCard(
               icon: Icons.medical_services_outlined,
               title: 'Health Records',
               sub: 'View medical records',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HealthRecordsScreen(ownerId: user.uid))),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => HealthRecordsScreen(
+                    ownerId: user.uid,
+                  ),
+                ),
+              ),
             ),
           ],
         ),

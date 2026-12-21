@@ -8,7 +8,8 @@ import 'package:pet_vision/models/vaccination_model.dart';
 import 'package:pet_vision/screens/shared/pv_widgets.dart';
 import 'package:pet_vision/services/vaccination_pdf.dart';
 import 'package:pet_vision/theme/petvision_theme.dart';
-
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 /// Screen 2 of Fig 3.5: "Reports" with Vaccination / Health / Pets tabs.
 class ReportsScreen extends StatefulWidget {
   final String petId;
@@ -161,43 +162,125 @@ class _DonutPainter extends CustomPainter {
 
 class _HealthTab extends StatelessWidget {
   final String petId;
+
   const _HealthTab({required this.petId});
+
   @override
-  Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-    stream: FirebaseFirestore.instance.collection('medicalRecords').where('petId', isEqualTo: petId).snapshots(),
-    builder: (context, snap) {
-      if (snap.hasError) return Center(child: Text('Could not load health records: ${snap.error}'));
-      if (!snap.hasData) return const Center(child: CircularProgressIndicator(color: pvPurple));
-      final docs = snap.data!.docs.toList()
-        ..sort((a, b) => (tsToDate(b.data()['createdAt']) ?? DateTime(2000)).compareTo(tsToDate(a.data()['createdAt']) ?? DateTime(2000)));
-      return ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 24), children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: pvLavender, borderRadius: BorderRadius.circular(18)),
-          child: Row(children: [
-            const Icon(Icons.medical_information_outlined, color: pvPurple, size: 34),
-            const SizedBox(width: 14),
-            Text('${docs.length} health record${docs.length == 1 ? '' : 's'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          ]),
-        ),
-        const SizedBox(height: 14),
-        if (docs.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Center(child: Text('No health records yet.'))),
-        for (final d in docs.take(8))
-          Card(
-            elevation: 0,
-            color: Colors.white,
-            child: ListTile(
-              leading: const Icon(Icons.healing, color: pvPurple),
-              title: Text('${d.data()['diagnosis'] ?? d.data()['recordType'] ?? 'Record'}'),
-              subtitle: Text(tsToDate(d.data()['createdAt'] ?? d.data()['date']) == null
-                  ? ''
-                  : fmtDateShort(tsToDate(d.data()['createdAt'] ?? d.data()['date'])!)),
+  Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+
+    if (uid == null) {
+      return const Center(
+        child: Text('Please login to view health records.'),
+      );
+    }
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('medicalRecords')
+          .where('ownerId', isEqualTo: uid)
+          .where('petId', isEqualTo: petId)
+          .snapshots(),
+
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return Center(
+            child: Text(
+              'Could not load health records: ${snap.error}',
             ),
-          ),
-      ]);
-    },
-  );
+          );
+        }
+
+        if (!snap.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(color: pvPurple),
+          );
+        }
+
+        final docs = snap.data!.docs.toList()
+          ..sort(
+                (a, b) =>
+                (tsToDate(b.data()['createdAt']) ??
+                    DateTime(2000))
+                    .compareTo(
+                  tsToDate(a.data()['createdAt']) ??
+                      DateTime(2000),
+                ),
+          );
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: pvLavender,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.medical_information_outlined,
+                    color: pvPurple,
+                    size: 34,
+                  ),
+                  const SizedBox(width: 14),
+                  Text(
+                    '${docs.length} health record${docs.length == 1 ? '' : 's'}',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            if (docs.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: Center(
+                  child: Text('No health records yet.'),
+                ),
+              ),
+
+            for (final d in docs.take(8))
+              Card(
+                elevation: 0,
+                color: Colors.white,
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.healing,
+                    color: pvPurple,
+                  ),
+                  title: Text(
+                    '${d.data()['diagnosis'] ?? d.data()['recordType'] ?? 'Record'}',
+                  ),
+                  subtitle: Text(
+                    tsToDate(
+                      d.data()['createdAt'] ??
+                          d.data()['date'],
+                    ) ==
+                        null
+                        ? ''
+                        : fmtDateShort(
+                      tsToDate(
+                        d.data()['createdAt'] ??
+                            d.data()['date'],
+                      )!,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
 }
+
 
 class _PetsTab extends StatelessWidget {
   const _PetsTab();

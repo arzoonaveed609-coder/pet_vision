@@ -9,6 +9,7 @@ import 'package:pet_vision/screens/consultation/consultation_screens.dart';
 import 'package:pet_vision/screens/shared/pv_widgets.dart';
 import 'package:pet_vision/screens/shared/role_widgets.dart';
 import 'package:pet_vision/theme/petvision_theme.dart';
+import 'package:pet_vision/models/vaccination_model.dart';
 
 class VeterinarianDashboard extends StatefulWidget {
   final User user;
@@ -227,7 +228,7 @@ class _VeterinarianDashboardState
   Widget build(BuildContext context) {
     final user = widget.user;
     final profile = widget.profile;
-
+    final approved = _approved;
     return RoleScaffold(
       title: 'Veterinarian Portal',
       subtitle: 'Welcome, ${profile['fullName'] ?? 'Doctor'}',
@@ -260,15 +261,16 @@ class _VeterinarianDashboardState
 
         const SizedBox(height: 12),
 
-        const SectionTitle('Recent patient medical records'),
+        const SectionTitle('Patient Vaccination History'),
 
-        _VeterinarianMedicalRecords(
+        _VeterinarianVaccinationHistory(
           veterinarianId: user.uid,
+          enabled: approved,
         ),
 
         const SectionTitle('Professional profile'),
 
-        _professionalProfile(profile, _approved),
+        _professionalProfile(profile, approved),
       ],
     );
   }
@@ -383,10 +385,10 @@ class _AppointmentManager extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
+
             ...docs.map((d) {
               final x = d.data();
-              final status =
-              (x['status'] ?? 'pending').toString();
+              final status = (x['status'] ?? 'pending').toString();
               final date = tsToDate(x['appointmentDate']);
 
               final when = date == null
@@ -436,6 +438,7 @@ class _AppointmentManager extends StatelessWidget {
                           child: Text('Reject appointment'),
                         ),
                       ],
+
                       if (status == 'accepted') ...[
                         const PopupMenuItem(
                           value: 'completed',
@@ -451,7 +454,21 @@ class _AppointmentManager extends StatelessWidget {
                             'Add diagnosis / prescription',
                           ),
                         ),
+                        const PopupMenuItem(
+                          value: 'vaccination',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.vaccines_outlined,
+                                color: Colors.deepPurple,
+                              ),
+                              SizedBox(width: 10),
+                              Text('Add Vaccination'),
+                            ],
+                          ),
+                        ),
                       ],
+
                       if (status == 'completed') ...[
                         const PopupMenuItem(
                           value: 'chat',
@@ -460,6 +477,19 @@ class _AppointmentManager extends StatelessWidget {
                         const PopupMenuItem(
                           value: 'view',
                           child: Text('Consultation details'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'vaccination',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.vaccines_outlined,
+                                color: Colors.deepPurple,
+                              ),
+                              SizedBox(width: 10),
+                              Text('Add Vaccination'),
+                            ],
+                          ),
                         ),
                       ],
                     ],
@@ -510,6 +540,16 @@ class _AppointmentManager extends StatelessWidget {
         return;
       }
 
+      if (value == 'vaccination') {
+        await _showAppointmentVaccinationDialog(
+          context: context,
+          appointmentId: doc.id,
+          appointment: doc.data(),
+          veterinarianId: userId,
+        );
+        return;
+      }
+
       final update = <String, dynamic>{
         'status': value,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -543,6 +583,372 @@ class _AppointmentManager extends StatelessWidget {
 // ==================================================
 // STATUS COUNTS
 // ==================================================
+
+Future<void> _showAppointmentVaccinationDialog({
+  required BuildContext context,
+  required String appointmentId,
+  required Map<String, dynamic> appointment,
+  required String veterinarianId,
+}) async {
+  final ownerId = (appointment['ownerId'] ?? '').toString();
+  final petId = (appointment['petId'] ?? '').toString();
+  final petName = (appointment['petName'] ?? 'Pet').toString();
+
+  if (ownerId.isEmpty || petId.isEmpty) {
+    pvSnack(context, 'Appointment pet or owner information is missing.');
+    return;
+  }
+
+  final firestore = FirebaseFirestore.instance;
+
+  String petType = (appointment['petType'] ?? '').toString();
+
+  // Fetch pet type from the actual pet document if it is missing.
+  try {
+    final petDoc = await firestore.collection('pets').doc(petId).get();
+
+    if (!petDoc.exists) {
+      throw Exception('Pet profile not found.');
+    }
+
+    final petData = petDoc.data() ?? {};
+
+    if ((petData['ownerId'] ?? '').toString() != ownerId) {
+      throw Exception('Pet owner does not match this appointment.');
+    }
+
+    petType = (petData['type'] ?? petType).toString();
+  } catch (e) {
+    if (context.mounted) {
+      pvSnack(context, 'Could not verify pet: $e');
+    }
+    return;
+  }
+
+  if (petType.trim().isEmpty) {
+    petType = 'dog';
+  }
+
+  final vaccines = vaccinesFor(petType);
+
+  if (vaccines.isEmpty) {
+    pvSnack(context, 'No vaccines are available for this pet type.');
+    return;
+  }
+
+  String selectedVaccine = vaccines.first;
+  DateTime recommendedDate = DateTime.now().add(
+    const Duration(days: 7),
+  );
+
+  final notesController = TextEditingController();
+  bool saving = false;
+
+  try {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text('Add Vaccination for $petName'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pet: $petName',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('Pet type: $petType'),
+                    const SizedBox(height: 16),
+
+                    DropdownButtonFormField<String>(
+                      value: selectedVaccine,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Select Vaccine',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: vaccines.map((vaccine) {
+                        return DropdownMenuItem<String>(
+                          value: vaccine,
+                          child: Text(vaccine),
+                        );
+                      }).toList(),
+                      onChanged: saving
+                          ? null
+                          : (value) {
+                        if (value != null) {
+                          setDialogState(() {
+                            selectedVaccine = value;
+                          });
+                        }
+                      },
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Recommended Date'),
+                      subtitle: Text(
+                        '${recommendedDate.day}/'
+                            '${recommendedDate.month}/'
+                            '${recommendedDate.year}',
+                      ),
+                      trailing: const Icon(Icons.calendar_month),
+                      onTap: saving
+                          ? null
+                          : () async {
+                        final now = DateTime.now();
+
+                        final date = await showDatePicker(
+                          context: dialogContext,
+                          initialDate: recommendedDate,
+                          firstDate: DateTime(
+                            now.year,
+                            now.month,
+                            now.day,
+                          ),
+                          lastDate: now.add(
+                            const Duration(days: 730),
+                          ),
+                        );
+
+                        if (date != null) {
+                          setDialogState(() {
+                            recommendedDate = date;
+                          });
+                        }
+                      },
+                    ),
+
+                    const SizedBox(height: 8),
+
+                    TextField(
+                      controller: notesController,
+                      enabled: !saving,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Instructions / Notes',
+                        hintText: 'Enter vaccination instructions...',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving
+                      ? null
+                      : () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+
+                ElevatedButton.icon(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                    setDialogState(() {
+                      saving = true;
+                    });
+
+                    try {
+                      final currentUser =
+                          FirebaseAuth.instance.currentUser;
+
+                      if (currentUser == null ||
+                          currentUser.uid != veterinarianId) {
+                        throw Exception(
+                          'Please sign in with your veterinarian account.',
+                        );
+                      }
+
+                      // Verify veterinarian profile and approval.
+                      final vetDoc = await firestore
+                          .collection('users')
+                          .doc(veterinarianId)
+                          .get();
+
+                      if (!vetDoc.exists) {
+                        throw Exception(
+                          'Veterinarian profile not found.',
+                        );
+                      }
+
+                      final vetData = vetDoc.data() ?? {};
+
+                      if ((vetData['role'] ?? '')
+                          .toString()
+                          .trim()
+                          .toLowerCase() !=
+                          'veterinarian') {
+                        throw Exception(
+                          'Only veterinarians can recommend vaccines.',
+                        );
+                      }
+
+                      if ((vetData['verificationStatus'] ?? '')
+                          .toString()
+                          .trim()
+                          .toLowerCase() !=
+                          'approved') {
+                        throw Exception(
+                          'Your veterinarian account is not approved.',
+                        );
+                      }
+
+                      // Re-check appointment before saving.
+                      final appointmentDoc = await firestore
+                          .collection('appointments')
+                          .doc(appointmentId)
+                          .get();
+
+                      if (!appointmentDoc.exists) {
+                        throw Exception(
+                          'Appointment no longer exists.',
+                        );
+                      }
+
+                      final latestAppointment =
+                          appointmentDoc.data() ?? {};
+
+                      final latestVetId =
+                      (latestAppointment['veterinarianId'] ??
+                          latestAppointment['vetId'] ??
+                          '')
+                          .toString();
+
+                      if (latestVetId != veterinarianId ||
+                          (latestAppointment['ownerId'] ?? '')
+                              .toString() !=
+                              ownerId ||
+                          (latestAppointment['petId'] ?? '')
+                              .toString() !=
+                              petId) {
+                        throw Exception(
+                          'Appointment details could not be verified.',
+                        );
+                      }
+
+                      final latestStatus =
+                      (latestAppointment['status'] ?? '')
+                          .toString();
+
+                      if (latestStatus != 'accepted' &&
+                          latestStatus != 'completed') {
+                        throw Exception(
+                          'Vaccination can only be added to accepted or completed appointments.',
+                        );
+                      }
+
+                      // Verify assigned patient access.
+                      final accessDoc = await firestore
+                          .collection('vetPatientAccess')
+                          .doc('${veterinarianId}_$petId')
+                          .get();
+
+                      final accessData = accessDoc.data();
+
+                      if (!accessDoc.exists ||
+                          accessData == null ||
+                          accessData['veterinarianId'] !=
+                              veterinarianId ||
+                          accessData['ownerId'] != ownerId ||
+                          accessData['petId'] != petId) {
+                        throw Exception(
+                          'You are not authorized for this patient.',
+                        );
+                      }
+
+                      final veterinarianName =
+                      (vetData['fullName'] ??
+                          'Veterinarian')
+                          .toString();
+
+                      // Save to the existing owner-side collection.
+                      await firestore
+                          .collection('vaccinationRecommendations')
+                          .add({
+                        'appointmentId': appointmentId,
+                        'recommendationSource': 'appointment',
+                        'veterinarianId': veterinarianId,
+                        'veterinarianName': veterinarianName,
+                        'ownerId': ownerId,
+                        'petId': petId,
+                        'petName': petName,
+                        'petType': petType,
+                        'vaccine': selectedVaccine,
+                        'recommendedDate': Timestamp.fromDate(
+                          DateTime(
+                            recommendedDate.year,
+                            recommendedDate.month,
+                            recommendedDate.day,
+                          ),
+                        ),
+                        'notes': notesController.text.trim(),
+                        'status': 'pending',
+                        'createdAt':
+                        FieldValue.serverTimestamp(),
+                      });
+
+                      if (dialogContext.mounted) {
+                        Navigator.pop(dialogContext);
+                      }
+
+                      if (context.mounted) {
+                        pvSnack(
+                          context,
+                          'Vaccination recommendation sent to pet owner.',
+                        );
+                      }
+                    } catch (e) {
+                      if (dialogContext.mounted) {
+                        setDialogState(() {
+                          saving = false;
+                        });
+
+                        ScaffoldMessenger.of(dialogContext)
+                            .showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Could not send recommendation: $e',
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  icon: saving
+                      ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                    ),
+                  )
+                      : const Icon(Icons.send),
+                  label: Text(
+                    saving ? 'Sending...' : 'Send Recommendation',
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  } finally {
+    notesController.dispose();
+  }
+}
 
 class _StatusCount extends StatelessWidget {
   final String label;
@@ -1152,6 +1558,334 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
           },
         ),
       ],
+    );
+  }
+}
+class _VeterinarianVaccinationHistory extends StatelessWidget {
+  final String veterinarianId;
+  final bool enabled;
+
+  const _VeterinarianVaccinationHistory({
+    required this.veterinarianId,
+    required this.enabled,
+  });
+
+  Future<void> _recommendVaccine({
+    required BuildContext context,
+    required String petId,
+    required String petName,
+    required String ownerId,
+    required String petType,
+  }) async {
+    final vaccines = vaccinesFor(petType);
+
+    String selectedVaccine = vaccines.first;
+
+    DateTime recommendedDate = DateTime.now().add(
+      const Duration(days: 7),
+    );
+
+    final notesController = TextEditingController();
+
+    try {
+      await showDialog(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                title: Text('Recommend vaccine for $petName'),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        value: selectedVaccine,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Select Vaccine',
+                        ),
+                        items: vaccines.map((vaccine) {
+                          return DropdownMenuItem<String>(
+                            value: vaccine,
+                            child: Text(vaccine),
+                          );
+                        }).toList(),
+                        onChanged: (value) {
+                          if (value != null) {
+                            setDialogState(() {
+                              selectedVaccine = value;
+                            });
+                          }
+                        },
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Recommended Date'),
+                        subtitle: Text(
+                          '${recommendedDate.day}/'
+                              '${recommendedDate.month}/'
+                              '${recommendedDate.year}',
+                        ),
+                        trailing: const Icon(Icons.calendar_month),
+                        onTap: () async {
+                          final date = await showDatePicker(
+                            context: dialogContext,
+                            initialDate: recommendedDate,
+                            firstDate: DateTime.now(),
+                            lastDate: DateTime.now().add(
+                              const Duration(days: 730),
+                            ),
+                          );
+
+                          if (date != null) {
+                            setDialogState(() {
+                              recommendedDate = date;
+                            });
+                          }
+                        },
+                      ),
+
+                      TextField(
+                        controller: notesController,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Instructions / Notes',
+                          hintText: 'Enter vaccination instructions...',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                    },
+                    child: const Text('Cancel'),
+                  ),
+
+                  ElevatedButton(
+                    onPressed: () async {
+                      try {
+                        final user =
+                            FirebaseAuth.instance.currentUser;
+
+                        if (user == null ||
+                            user.uid != veterinarianId) {
+                          throw Exception(
+                            'Please sign in again.',
+                          );
+                        }
+
+                        // VERIFY ASSIGNED PATIENT
+                        final accessDoc =
+                        await FirebaseFirestore.instance
+                            .collection('vetPatientAccess')
+                            .doc('${veterinarianId}_$petId')
+                            .get();
+
+                        final accessData = accessDoc.data();
+
+                        if (!accessDoc.exists ||
+                            accessData == null ||
+                            accessData['veterinarianId'] !=
+                                veterinarianId ||
+                            accessData['ownerId'] != ownerId ||
+                            accessData['petId'] != petId) {
+                          throw Exception(
+                            'You are not authorized for this patient.',
+                          );
+                        }
+
+                        // FETCH VETERINARIAN NAME
+                        final vetDoc =
+                        await FirebaseFirestore.instance
+                            .collection('users')
+                            .doc(veterinarianId)
+                            .get();
+
+                        final veterinarianName =
+                            '${vetDoc.data()?['fullName'] ?? 'Veterinarian'}';
+
+                        // SAVE RECOMMENDATION
+                        await FirebaseFirestore.instance
+                            .collection('vaccinationRecommendations')
+                            .add({
+                          'veterinarianId': veterinarianId,
+                          'veterinarianName': veterinarianName,
+                          'ownerId': ownerId,
+                          'petId': petId,
+                          'petName': petName,
+                          'vaccine': selectedVaccine,
+                          'recommendedDate': Timestamp.fromDate(
+                            DateTime(
+                              recommendedDate.year,
+                              recommendedDate.month,
+                              recommendedDate.day,
+                            ),
+                          ),
+                          'notes': notesController.text.trim(),
+                          'status': 'pending',
+                          'createdAt':
+                          FieldValue.serverTimestamp(),
+                        });
+
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context)
+                              .showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Vaccination recommendation sent to pet owner.',
+                              ),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (dialogContext.mounted) {
+                          ScaffoldMessenger.of(dialogContext)
+                              .showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Could not send recommendation: $e',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    child: const Text('Send Recommendation'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      notesController.dispose();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) {
+      return const Card(
+        child: ListTile(
+          leading: Icon(Icons.lock_outline),
+          title: Text('Vaccination recommendations'),
+          subtitle: Text(
+            'Available after veterinarian verification.',
+          ),
+        ),
+      );
+    }
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('vetPatientAccess')
+          .where(
+        'veterinarianId',
+        isEqualTo: veterinarianId,
+      )
+          .snapshots(),
+      builder: (context, accessSnapshot) {
+        if (accessSnapshot.hasError) {
+          return Text(
+            'Could not load assigned patients: ${accessSnapshot.error}',
+          );
+        }
+
+        if (!accessSnapshot.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
+        }
+
+        final accessDocs = accessSnapshot.data!.docs;
+
+        if (accessDocs.isEmpty) {
+          return const Card(
+            child: ListTile(
+              leading: Icon(Icons.vaccines),
+              title: Text('No assigned patients yet'),
+              subtitle: Text(
+                'Patients will appear here after an appointment.',
+              ),
+            ),
+          );
+        }
+
+        return Column(
+          children: accessDocs.map((accessDoc) {
+            final access = accessDoc.data();
+
+            final petId = '${access['petId'] ?? ''}';
+            final ownerId = '${access['ownerId'] ?? ''}';
+
+            if (petId.isEmpty || ownerId.isEmpty) {
+              return const SizedBox.shrink();
+            }
+
+            return FutureBuilder<
+                DocumentSnapshot<Map<String, dynamic>>>(
+              future: FirebaseFirestore.instance
+                  .collection('pets')
+                  .doc(petId)
+                  .get(),
+              builder: (context, petSnapshot) {
+                if (petSnapshot.hasError) {
+                  return const SizedBox.shrink();
+                }
+
+                if (!petSnapshot.hasData ||
+                    !petSnapshot.data!.exists) {
+                  return const SizedBox.shrink();
+                }
+
+                final pet = petSnapshot.data!.data()!;
+
+                final petName = '${pet['name'] ?? 'Pet'}';
+                final petType = '${pet['type'] ?? 'dog'}';
+
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.pets),
+                    ),
+                    title: Text(petName),
+                    subtitle: Text(
+                      '$petType • Patient vaccination history',
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Recommend vaccine',
+                      icon: const Icon(
+                        Icons.add_circle,
+                        color: Colors.deepPurple,
+                      ),
+                      onPressed: () => _recommendVaccine(
+                        context: context,
+                        petId: petId,
+                        petName: petName,
+                        ownerId: ownerId,
+                        petType: petType,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+          }).toList(),
+        );
+      },
     );
   }
 }
