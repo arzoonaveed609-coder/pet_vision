@@ -12,7 +12,12 @@
           "package_name": "com.example.pet_vision"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "831567261399-t35almkfsul6pj3ssjjeqcphmrqmecv3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDMoagZRHtWMPl0nfVFY8aJmnZ2FQXPeqc"
@@ -20,7 +25,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "831567261399-t35almkfsul6pj3ssjjeqcphmrqmecv3.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "831567261399-o80tgh9cshekep5a3e8887jik2lj1f9f.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.petVision"
+              }
+            }
+          ]
         }
       }
     }

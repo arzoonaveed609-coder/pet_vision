@@ -11,7 +11,6 @@ import 'package:pet_vision/screens/health/health_tracking_module.dart';
 import 'package:pet_vision/screens/vaccination/vaccination_screens.dart';
 import 'package:pet_vision/screens/ai_analysis/behavioral_history_screen.dart';
 import 'package:pet_vision/screens/pet/edit_pet_screen.dart';
-import 'package:pet_vision/screens/pet/pet_results_screen.dart';
 import 'package:pet_vision/screens/pet/pet_widgets.dart';
 import 'package:pet_vision/screens/shared/pv_widgets.dart';
 
@@ -48,7 +47,9 @@ class PetProfileScreen extends StatelessWidget {
           return Scaffold(
             appBar: AppBar(),
             body: const Center(
-              child: CircularProgressIndicator(color: pvPurple),
+              child: CircularProgressIndicator(
+                color: pvPurple,
+              ),
             ),
           );
         }
@@ -73,10 +74,16 @@ class PetProfileScreen extends StatelessWidget {
   }
 }
 
+// =====================================================
+// PET PROFILE VIEW
+// =====================================================
+
 class _PetProfileView extends StatelessWidget {
   final PetModel pet;
 
-  const _PetProfileView({required this.pet});
+  const _PetProfileView({
+    required this.pet,
+  });
 
   void _edit(BuildContext context) {
     Navigator.push(
@@ -87,17 +94,127 @@ class _PetProfileView extends StatelessWidget {
     );
   }
 
-  void _delete(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => DeletePetScreen(
-          petId: pet.id,
-          petName: pet.name,
-          imageUrl: pet.imageUrl,
-        ),
-      ),
+  // =====================================================
+  // DELETE PET WITH CONFIRMATION
+  // =====================================================
+
+  Future<void> _delete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Row(
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                color: pvRed,
+                size: 27,
+              ),
+              SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  'Delete Pet?',
+                  style: TextStyle(
+                    color: pvInk,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Are you sure you want to delete ${pet.name}?',
+            style: const TextStyle(
+              fontSize: 15,
+              height: 1.5,
+              color: Colors.black87,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text(
+                'Cancel',
+                style: TextStyle(
+                  color: Colors.black54,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: pvRed,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text(
+                'Delete',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
+
+    if (confirmed != true) return;
+
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please login to delete this pet.'),
+        ),
+      );
+      return;
+    }
+
+    try {
+      // Delete only the selected pet document.
+      await FirebaseFirestore.instance
+          .collection('pets')
+          .doc(pet.id)
+          .delete();
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${pet.name} deleted successfully.',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      // Return to the previous screen.
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not delete pet: $e',
+          ),
+          backgroundColor: pvRed,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    }
   }
 
   @override
@@ -109,14 +226,27 @@ class _PetProfileView extends StatelessWidget {
           title: const Text('Pet Profile'),
           centerTitle: true,
           actions: [
+            // EDIT ICON
             IconButton(
-              tooltip: 'Edit',
+              tooltip: 'Edit Pet',
               icon: const Icon(
                 Icons.edit_outlined,
                 color: pvPurple,
               ),
               onPressed: () => _edit(context),
             ),
+
+            // DELETE ICON
+            IconButton(
+              tooltip: 'Delete Pet',
+              icon: const Icon(
+                Icons.delete_outline,
+                color: pvRed,
+              ),
+              onPressed: () => _delete(context),
+            ),
+
+            const SizedBox(width: 5),
           ],
         ),
         body: NestedScrollView(
@@ -125,11 +255,14 @@ class _PetProfileView extends StatelessWidget {
               child: Column(
                 children: [
                   const SizedBox(height: 6),
+
                   PetCircleAvatar(
                     url: pet.imageUrl,
                     radius: 66,
                   ),
+
                   const SizedBox(height: 12),
+
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -141,10 +274,13 @@ class _PetProfileView extends StatelessWidget {
                           color: pvInk,
                         ),
                       ),
+
                       if (pet.gender.isNotEmpty) ...[
                         const SizedBox(width: 6),
                         Icon(
-                          pet.isMale ? Icons.male : Icons.female,
+                          pet.isMale
+                              ? Icons.male
+                              : Icons.female,
                           color: pet.isMale
                               ? const Color(0xFF3B5BDB)
                               : const Color(0xFFD6336C),
@@ -152,6 +288,7 @@ class _PetProfileView extends StatelessWidget {
                       ],
                     ],
                   ),
+
                   Text(
                     [
                       pet.type,
@@ -162,10 +299,12 @@ class _PetProfileView extends StatelessWidget {
                       fontSize: 15,
                     ),
                   ),
+
                   const SizedBox(height: 14),
                 ],
               ),
             ),
+
             const SliverPersistentHeader(
               pinned: true,
               delegate: _TabsHeader(),
@@ -178,7 +317,10 @@ class _PetProfileView extends StatelessWidget {
                 onEdit: () => _edit(context),
                 onDelete: () => _delete(context),
               ),
-              _HealthTab(petId: pet.id),
+
+              _HealthTab(
+                petId: pet.id,
+              ),
             ],
           ),
         ),
@@ -186,6 +328,10 @@ class _PetProfileView extends StatelessWidget {
     );
   }
 }
+
+// =====================================================
+// PROFILE AND HEALTH TABS HEADER
+// =====================================================
 
 class _TabsHeader extends SliverPersistentHeaderDelegate {
   const _TabsHeader();
@@ -235,8 +381,14 @@ class _TabsHeader extends SliverPersistentHeaderDelegate {
   }
 
   @override
-  bool shouldRebuild(covariant _TabsHeader oldDelegate) => false;
+  bool shouldRebuild(
+      covariant _TabsHeader oldDelegate,
+      ) => false;
 }
+
+// =====================================================
+// PROFILE TAB
+// =====================================================
 
 class _ProfileTab extends StatelessWidget {
   final PetModel pet;
@@ -261,7 +413,11 @@ class _ProfileTab extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, color: pvPurple, size: 21),
+          Icon(
+            icon,
+            color: pvPurple,
+            size: 21,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -294,11 +450,18 @@ class _ProfileTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ownerId = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final ownerId =
+        FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+      padding: const EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        28,
+      ),
       children: [
+        // PET INFORMATION CARD
         Card(
           color: Colors.white,
           elevation: 0,
@@ -311,29 +474,56 @@ class _ProfileTab extends StatelessWidget {
           ),
           child: Column(
             children: [
-              _row(Icons.pets, 'Breed', _text(pet.breed)),
+              _row(
+                Icons.pets,
+                'Breed',
+                _text(pet.breed),
+              ),
+
               const Divider(height: 1),
-              _row(Icons.hourglass_bottom, 'Age', _text(pet.ageText)),
+
+              _row(
+                Icons.hourglass_bottom,
+                'Age',
+                _text(pet.ageText),
+              ),
+
               const Divider(height: 1),
+
               _row(
                 Icons.monitor_weight_outlined,
                 'Weight',
                 _text(
-                  pet.weight.isEmpty ? '' : '${pet.weight} kg',
+                  pet.weight.isEmpty
+                      ? ''
+                      : '${pet.weight} kg',
                 ),
               ),
+
               const Divider(height: 1),
-              _row(Icons.wc_outlined, 'Gender', _text(pet.gender)),
+
+              _row(
+                Icons.wc_outlined,
+                'Gender',
+                _text(pet.gender),
+              ),
+
               const Divider(height: 1),
+
               _row(
                 Icons.vaccines_outlined,
                 'Vaccination',
-                VaccinationStatusText(petId: pet.id),
+                VaccinationStatusText(
+                  petId: pet.id,
+                ),
               ),
             ],
           ),
         ),
+
         const SizedBox(height: 18),
+
+        // ABOUT PET
         Text(
           'About ${pet.name}',
           style: const TextStyle(
@@ -341,7 +531,9 @@ class _ProfileTab extends StatelessWidget {
             fontWeight: FontWeight.w800,
           ),
         ),
+
         const SizedBox(height: 6),
+
         Text(
           pet.about.isEmpty
               ? 'No description yet. Tap Edit Profile to add one.'
@@ -351,7 +543,10 @@ class _ProfileTab extends StatelessWidget {
             height: 1.4,
           ),
         ),
+
         const SizedBox(height: 18),
+
+        // CARE SHORTCUTS
         const Text(
           'Care shortcuts',
           style: TextStyle(
@@ -359,7 +554,9 @@ class _ProfileTab extends StatelessWidget {
             fontWeight: FontWeight.w800,
           ),
         ),
+
         const SizedBox(height: 6),
+
         _Shortcut(
           icon: Icons.medical_information_outlined,
           title: 'Health information',
@@ -375,6 +572,7 @@ class _ProfileTab extends StatelessWidget {
             );
           },
         ),
+
         _Shortcut(
           icon: Icons.vaccines_outlined,
           title: 'Vaccination schedule',
@@ -389,6 +587,7 @@ class _ProfileTab extends StatelessWidget {
             );
           },
         ),
+
         _Shortcut(
           icon: Icons.history,
           title: 'Behaviour history',
@@ -403,7 +602,10 @@ class _ProfileTab extends StatelessWidget {
             );
           },
         ),
+
         const SizedBox(height: 14),
+
+        // EDIT PROFILE BUTTON
         SizedBox(
           height: 52,
           child: ElevatedButton.icon(
@@ -411,11 +613,16 @@ class _ProfileTab extends StatelessWidget {
             icon: const Icon(Icons.edit),
             label: const Text(
               'Edit Profile',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),
+
         const SizedBox(height: 10),
+
+        // DELETE PET BUTTON
         SizedBox(
           height: 52,
           child: OutlinedButton.icon(
@@ -423,11 +630,18 @@ class _ProfileTab extends StatelessWidget {
             icon: const Icon(Icons.delete_outline),
             label: const Text(
               'Delete Pet',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+              ),
             ),
             style: OutlinedButton.styleFrom(
               foregroundColor: pvRed,
-              side: const BorderSide(color: pvRed),
+              side: const BorderSide(
+                color: pvRed,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
           ),
         ),
@@ -435,6 +649,10 @@ class _ProfileTab extends StatelessWidget {
     );
   }
 }
+
+// =====================================================
+// CARE SHORTCUT WIDGET
+// =====================================================
 
 class _Shortcut extends StatelessWidget {
   final IconData icon;
@@ -459,16 +677,24 @@ class _Shortcut extends StatelessWidget {
         ),
       ),
       child: ListTile(
-        leading: Icon(icon, color: pvPurple),
+        leading: Icon(
+          icon,
+          color: pvPurple,
+        ),
         title: Text(title),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: const Icon(
+          Icons.chevron_right,
+        ),
         onTap: onTap,
       ),
     );
   }
 }
 
-// Health records belonging to the selected pet.
+// =====================================================
+// HEALTH RECORDS TAB
+// =====================================================
+
 class _HealthTab extends StatelessWidget {
   final String petId;
 
@@ -482,7 +708,9 @@ class _HealthTab extends StatelessWidget {
 
     if (uid == null) {
       return const Center(
-        child: Text('Please login to view health records.'),
+        child: Text(
+          'Please login to view health records.',
+        ),
       );
     }
 
@@ -517,19 +745,22 @@ class _HealthTab extends StatelessWidget {
           ..sort((a, b) {
             final dateA = tsToDate(
               a.data()['createdAt'] ?? a.data()['date'],
-            ) ??
-                DateTime(2000);
+            ) ?? DateTime(2000);
 
             final dateB = tsToDate(
               b.data()['createdAt'] ?? b.data()['date'],
-            ) ??
-                DateTime(2000);
+            ) ?? DateTime(2000);
 
             return dateB.compareTo(dateA);
           });
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+          padding: const EdgeInsets.fromLTRB(
+            18,
+            12,
+            18,
+            24,
+          ),
           children: [
             Container(
               padding: const EdgeInsets.all(16),
@@ -555,14 +786,19 @@ class _HealthTab extends StatelessWidget {
                 ],
               ),
             ),
+
             const SizedBox(height: 14),
+
             if (docs.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(20),
                 child: Center(
-                  child: Text('No health records yet.'),
+                  child: Text(
+                    'No health records yet.',
+                  ),
                 ),
               ),
+
             for (final doc in docs.take(8))
               Card(
                 elevation: 0,
@@ -590,7 +826,9 @@ class _HealthTab extends StatelessWidget {
 
   String _recordDate(dynamic value) {
     final date = tsToDate(value);
+
     if (date == null) return '';
+
     return fmtDateShort(date);
   }
 }
