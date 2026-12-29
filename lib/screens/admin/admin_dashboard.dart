@@ -17,17 +17,21 @@ class AdminDashboard extends StatelessWidget {
     title: 'Administration',
     subtitle: 'PetVision system management',
     icon: Icons.admin_panel_settings_outlined,
-    destinations: const ['Verification', 'Users'],
+    destinations: const ['Verification', 'Services', 'Users'],
     children: const [
       SectionTitle('Pending professional verification'),
       _AdminVerificationQueue(),
+      SectionTitle('Service approval requests'),
+      _AdminServiceApprovalQueue(),
       SectionTitle('All users'),
       _AllUsers(),
     ],
   );
 }
 
-// ADMIN VERIFICATION QUEUE
+// ============================================================
+// ADMIN PROFESSIONAL VERIFICATION QUEUE
+// ============================================================
 
 class _AdminVerificationQueue extends StatelessWidget {
   const _AdminVerificationQueue();
@@ -44,7 +48,6 @@ class _AdminVerificationQueue extends StatelessWidget {
       final db = FirebaseFirestore.instance;
       final batch = db.batch();
 
-      // Update original user profile.
       batch.update(document.reference, {
         'verificationStatus': status,
         'verifiedAt': status == 'approved'
@@ -52,7 +55,6 @@ class _AdminVerificationQueue extends StatelessWidget {
             : null,
       });
 
-      // Publish approved veterinarian for Pet Owners.
       final serviceRef =
       db.collection('providerServices').doc(document.id);
 
@@ -82,7 +84,6 @@ class _AdminVerificationQueue extends StatelessWidget {
           SetOptions(merge: true),
         );
       } else if (status == 'rejected' && role == 'veterinarian') {
-        // Remove rejected veterinarian from public listing.
         batch.delete(serviceRef);
       }
 
@@ -178,7 +179,419 @@ class _AdminVerificationQueue extends StatelessWidget {
   }
 }
 
+// ============================================================
+// ADMIN SERVICE APPROVAL QUEUE
+// ============================================================
+
+class _AdminServiceApprovalQueue extends StatelessWidget {
+  const _AdminServiceApprovalQueue();
+
+  static const Color purple = Color(0xFF7044D5);
+
+  static const List<String> editableFields = [
+    'name',
+    'description',
+    'type',
+    'charge',
+    'imageUrl',
+    'address',
+    'city',
+    'latitude',
+    'longitude',
+  ];
+
+  String _date(dynamic value) {
+    DateTime? date;
+
+    if (value is Timestamp) {
+      date = value.toDate();
+    } else if (value is DateTime) {
+      date = value;
+    }
+
+    if (date == null) return 'Not provided';
+
+    return '${date.day.toString().padLeft(2, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.year}';
+  }
+
+  Widget _detail(String title, dynamic value) {
+    final display = value == null || value.toString().trim().isEmpty
+        ? 'Not provided'
+        : value.toString();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 11),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              title,
+              style: const TextStyle(
+                color: Colors.black54,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              display,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _processService({
+    required BuildContext context,
+    required String serviceId,
+    required Map<String, dynamic> service,
+    required bool isEdit,
+    required bool approve,
+  }) async {
+    try {
+      final ref = FirebaseFirestore.instance
+          .collection('providerServices')
+          .doc(serviceId);
+
+      final update = <String, dynamic>{
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (isEdit) {
+        final rawPending = service['pendingChanges'];
+
+        final pending = rawPending is Map
+            ? Map<String, dynamic>.from(rawPending)
+            : <String, dynamic>{};
+
+        if (approve) {
+          for (final field in editableFields) {
+            if (pending.containsKey(field)) {
+              update[field] = pending[field];
+            }
+          }
+        }
+
+        update['pendingChanges'] = FieldValue.delete();
+        update['hasPendingChanges'] = false;
+      } else {
+        update['verificationStatus'] =
+        approve ? 'approved' : 'rejected';
+
+        update['available'] = approve;
+
+        update['verifiedAt'] =
+        approve ? FieldValue.serverTimestamp() : null;
+      }
+
+      await ref.update(update);
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            approve
+                ? 'Service approved successfully.'
+                : isEdit
+                ? 'Edit request rejected. Published details remain unchanged.'
+                : 'New service rejected.',
+          ),
+          backgroundColor: approve ? Colors.green : Colors.orange,
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Service approval failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _showDetails(
+      BuildContext context,
+      String serviceId,
+      Map<String, dynamic> service,
+      bool isEdit,
+      ) async {
+    final rawPending = service['pendingChanges'];
+
+    final pending = rawPending is Map
+        ? Map<String, dynamic>.from(rawPending)
+        : <String, dynamic>{};
+
+    await showDialog(
+      context: context,
+      builder: (dialogContext) {
+        bool processing = false;
+
+        return StatefulBuilder(
+          builder: (context, setState) {
+            Future<void> action(bool approve) async {
+              setState(() => processing = true);
+
+              await _processService(
+                context: dialogContext,
+                serviceId: serviceId,
+                service: service,
+                isEdit: isEdit,
+                approve: approve,
+              );
+
+              if (dialogContext.mounted) {
+                Navigator.pop(dialogContext);
+              }
+            }
+
+            return AlertDialog(
+              title: Text(
+                isEdit ? 'Review Service Changes' : 'Review New Service',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              content: SizedBox(
+                width: 430,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isEdit) ...[
+                        const Text(
+                          'CURRENT PUBLISHED DETAILS',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black54,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _detail('Name', service['name']),
+                        _detail('Type', service['type']),
+                        _detail('Description', service['description']),
+                        _detail('Charge', service['charge']),
+                        _detail('Address', service['address']),
+                        _detail('City', service['city']),
+                        _detail('Image', service['imageUrl']),
+                        const Divider(height: 28),
+                        const Text(
+                          'REQUESTED NEW DETAILS',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: purple,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _detail('Name', pending['name']),
+                        _detail('Type', pending['type']),
+                        _detail('Description', pending['description']),
+                        _detail('Charge', pending['charge']),
+                        _detail('Address', pending['address']),
+                        _detail('City', pending['city']),
+                        _detail('Image', pending['imageUrl']),
+                      ] else ...[
+                        _detail('Business', service['businessName']),
+                        _detail('Service Name', service['name']),
+                        _detail('Service Type', service['type']),
+                        _detail('Description', service['description']),
+                        _detail('Charge', service['charge']),
+                        _detail('Address', service['address']),
+                        _detail('City', service['city']),
+                        _detail('Image', service['imageUrl']),
+                        _detail('Provider ID', service['providerId']),
+                        _detail('Submitted', _date(service['createdAt'])),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: processing
+                      ? null
+                      : () => Navigator.pop(dialogContext),
+                  child: const Text('Close'),
+                ),
+                TextButton(
+                  onPressed: processing ? null : () => action(false),
+                  child: const Text(
+                    'Reject',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: processing ? null : () => action(true),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: purple,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: processing
+                      ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                      strokeWidth: 2,
+                    ),
+                  )
+                      : const Text('Approve'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _requestCard(
+      BuildContext context,
+      QueryDocumentSnapshot<Map<String, dynamic>> document,
+      bool isEdit,
+      ) {
+    final service = document.data();
+
+    final pending = service['pendingChanges'] is Map
+        ? service['pendingChanges'] as Map
+        : <String, dynamic>{};
+
+    final displayName = isEdit
+        ? (pending['name'] ?? service['name'] ?? 'Service')
+        : (service['name'] ?? 'Service');
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(14),
+        leading: CircleAvatar(
+          backgroundColor: purple.withOpacity(0.10),
+          child: Icon(
+            isEdit ? Icons.edit_outlined : Icons.add_business_outlined,
+            color: purple,
+          ),
+        ),
+        title: Text(
+          displayName.toString(),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            '${service['type'] ?? 'Service'} • '
+                '${isEdit ? 'Edit request' : 'New service'}\n'
+                'Provider: ${service['providerId'] ?? 'Unknown'}',
+          ),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _showDetails(
+          context,
+          document.id,
+          service,
+          isEdit,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ref =
+    FirebaseFirestore.instance.collection('providerServices');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Review service submissions from providers.',
+          style: TextStyle(color: Colors.black54),
+        ),
+        const SizedBox(height: 16),
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: ref
+              .where('verificationStatus', isEqualTo: 'pending')
+              .snapshots(),
+          builder: (context, newSnapshot) {
+            if (newSnapshot.hasError) {
+              return Text('New service error: ${newSnapshot.error}');
+            }
+
+            return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: ref
+                  .where('hasPendingChanges', isEqualTo: true)
+                  .snapshots(),
+              builder: (context, editSnapshot) {
+                if (editSnapshot.hasError) {
+                  return Text('Edit request error: ${editSnapshot.error}');
+                }
+
+                if (!newSnapshot.hasData || !editSnapshot.hasData) {
+                  return const Center(
+                    child: CircularProgressIndicator(),
+                  );
+                }
+
+                final newServices = newSnapshot.data!.docs
+                    .where((d) => d.data()['role'] == 'service_provider')
+                    .toList();
+
+                final editServices = editSnapshot.data!.docs
+                    .where((d) => d.data()['role'] == 'service_provider')
+                    .toList();
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'New Services (${newServices.length})',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (newServices.isEmpty)
+                      const Text('No new service requests.')
+                    else
+                      ...newServices.map(
+                            (doc) => _requestCard(context, doc, false),
+                      ),
+                    const Divider(height: 30),
+                    Text(
+                      'Edited Services (${editServices.length})',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (editServices.isEmpty)
+                      const Text('No edit requests.')
+                    else
+                      ...editServices.map(
+                            (doc) => _requestCard(context, doc, true),
+                      ),
+                  ],
+                );
+              },
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+// ============================================================
 // ALL USERS
+// ============================================================
 
 class _AllUsers extends StatelessWidget {
   const _AllUsers();

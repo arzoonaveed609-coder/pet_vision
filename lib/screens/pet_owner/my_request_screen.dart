@@ -47,135 +47,321 @@ class MyRequestsScreen extends StatelessWidget {
     );
   }
 
+
   Future<void> _showBookingActions(
       BuildContext context,
       String bookingId,
       Map<String, dynamic> booking,
       ) async {
-    final status = '${booking['status'] ?? 'pending'}'.toLowerCase();
+    final status =
+    '${booking['status'] ?? 'pending'}'.toLowerCase();
+
+    final alreadyReviewed =
+        booking['reviewSubmitted'] == true;
 
     final canReview =
-        (status == 'accepted' ||
-            status == 'confirmed' ||
-            status == 'completed') &&
-            booking['reviewSubmitted'] != true;
+        status == 'completed' && !alreadyReviewed;
 
     final rating = ValueNotifier<int>(5);
     final review = TextEditingController();
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          MediaQuery.of(ctx).viewInsets.bottom + 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${booking['serviceName'] ?? 'Service'}',
-              style: Theme.of(ctx).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text('Status: ${booking['status'] ?? 'pending'}'),
-            const SizedBox(height: 12),
+    bool submitting = false;
 
-            if (canReview) ...[
-              const Text(
-                'Rate & Review',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              ValueListenableBuilder<int>(
-                valueListenable: rating,
-                builder: (_, value, __) => Row(
-                  children: List.generate(
-                    5,
-                        (i) => IconButton(
-                      onPressed: () => rating.value = i + 1,
-                      icon: Icon(
-                        i < value ? Icons.star : Icons.star_border,
-                        color: Colors.amber,
-                      ),
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) {
+          return StatefulBuilder(
+            builder: (ctx, setSheetState) {
+              return Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  20,
+                  20,
+                  MediaQuery.of(ctx).viewInsets.bottom + 20,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${booking['serviceName'] ?? 'Service'}',
+                      style: Theme.of(ctx).textTheme.titleLarge,
                     ),
-                  ),
-                ),
-              ),
-              TextField(
-                controller: review,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Write your review',
-                ),
-              ),
-              const SizedBox(height: 12),
 
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    if (review.text.trim().isEmpty) return;
+                    const SizedBox(height: 8),
 
-                    final user = FirebaseAuth.instance.currentUser;
-                    if (user == null) return;
+                    Text(
+                      'Status: ${booking['status'] ?? 'pending'}',
+                    ),
 
-                    try {
-                      await FirebaseFirestore.instance
-                          .collection('serviceReviews')
-                          .add({
-                        'ownerId': user.uid,
-                        'bookingId': bookingId,
-                        'serviceId': booking['serviceId'],
-                        'providerId': booking['providerId'],
-                        'serviceName': booking['serviceName'],
-                        'rating': rating.value,
-                        'review': review.text.trim(),
-                        'createdAt': FieldValue.serverTimestamp(),
-                      });
+                    const SizedBox(height: 16),
 
-                      await FirebaseFirestore.instance
-                          .collection('serviceBookings')
-                          .doc(bookingId)
-                          .update({'reviewSubmitted': true});
+                    if (canReview) ...[
+                      const Text(
+                        'Rate & Review',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
 
-                      if (ctx.mounted) Navigator.pop(ctx);
+                      const SizedBox(height: 8),
 
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Thank you for your review.'),
+                      ValueListenableBuilder<int>(
+                        valueListenable: rating,
+                        builder: (context, value, child) {
+                          return Row(
+                            children: List.generate(
+                              5,
+                                  (index) {
+                                return IconButton(
+                                  onPressed: submitting
+                                      ? null
+                                      : () {
+                                    rating.value = index + 1;
+                                  },
+                                  icon: Icon(
+                                    index < value
+                                        ? Icons.star
+                                        : Icons.star_border,
+                                    color: Colors.amber,
+                                    size: 30,
+                                  ),
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      TextField(
+                        controller: review,
+                        enabled: !submitting,
+                        maxLines: 3,
+                        maxLength: 500,
+                        decoration: const InputDecoration(
+                          labelText: 'Write your review',
+                          hintText: 'Share your service experience...',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: submitting
+                              ? null
+                              : () async {
+                            final reviewText =
+                            review.text.trim();
+
+                            if (reviewText.isEmpty) {
+                              ScaffoldMessenger.of(ctx)
+                                  .showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Please write your review.',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+
+                            final user =
+                                FirebaseAuth.instance.currentUser;
+
+                            if (user == null) {
+                              ScaffoldMessenger.of(ctx)
+                                  .showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Please login again.',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+
+                            setSheetState(() {
+                              submitting = true;
+                            });
+
+                            try {
+                              final db =
+                                  FirebaseFirestore.instance;
+
+                              final bookingRef = db
+                                  .collection('serviceBookings')
+                                  .doc(bookingId);
+
+                              final reviewRef = db
+                                  .collection('serviceReviews')
+                                  .doc(bookingId);
+
+                              await db.runTransaction(
+                                    (transaction) async {
+                                  final bookingSnapshot =
+                                  await transaction.get(
+                                    bookingRef,
+                                  );
+
+                                  if (!bookingSnapshot.exists) {
+                                    throw Exception(
+                                      'Booking not found.',
+                                    );
+                                  }
+
+                                  final bookingData =
+                                  bookingSnapshot.data()!;
+
+                                  if (bookingData['ownerId'] !=
+                                      user.uid) {
+                                    throw Exception(
+                                      'You cannot review this booking.',
+                                    );
+                                  }
+
+                                  final latestStatus =
+                                  '${bookingData['status'] ?? ''}'
+                                      .toLowerCase();
+
+                                  if (latestStatus != 'completed') {
+                                    throw Exception(
+                                      'Review is available after booking completion.',
+                                    );
+                                  }
+
+                                  if (bookingData[
+                                  'reviewSubmitted'] ==
+                                      true) {
+                                    throw Exception(
+                                      'Review already submitted.',
+                                    );
+                                  }
+
+                                  final existingReview =
+                                  await transaction.get(
+                                    reviewRef,
+                                  );
+
+                                  if (existingReview.exists) {
+                                    throw Exception(
+                                      'A review already exists for this booking.',
+                                    );
+                                  }
+
+                                  transaction.set(
+                                    reviewRef,
+                                    {
+                                      'ownerId': user.uid,
+                                      'bookingId': bookingId,
+                                      'serviceId':
+                                      bookingData['serviceId'],
+                                      'providerId':
+                                      bookingData['providerId'],
+                                      'serviceName':
+                                      bookingData['serviceName'],
+                                      'rating': rating.value,
+                                      'review': reviewText,
+                                      'createdAt': FieldValue
+                                          .serverTimestamp(),
+                                    },
+                                  );
+
+                                  transaction.update(
+                                    bookingRef,
+                                    {
+                                      'reviewSubmitted': true,
+                                      'reviewId': bookingId,
+                                      'reviewedAt': FieldValue
+                                          .serverTimestamp(),
+                                    },
+                                  );
+                                },
+                              );
+
+                              if (ctx.mounted) {
+                                Navigator.pop(ctx);
+                              }
+
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Thank you for your review.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (ctx.mounted) {
+                                ScaffoldMessenger.of(ctx)
+                                    .showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Could not submit review: $e',
+                                    ),
+                                  ),
+                                );
+                              }
+                            } finally {
+                              if (ctx.mounted) {
+                                setSheetState(() {
+                                  submitting = false;
+                                });
+                              }
+                            }
+                          },
+                          child: submitting
+                              ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                              : const Text('Submit Review'),
+                        ),
+                      ),
+                    ] else if (alreadyReviewed) ...[
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle,
+                            color: Colors.green,
                           ),
-                        );
-                      }
-                    } catch (e) {
-                      if (ctx.mounted) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          SnackBar(
-                            content: Text('Could not submit review: $e'),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'You have already reviewed this service.',
+                            ),
                           ),
-                        );
-                      }
-                    }
-                  },
-                  child: const Text('Submit Review'),
+                        ],
+                      ),
+                    ] else ...[
+                      const Text(
+                        'You can submit a review after the provider completes your booking.',
+                      ),
+                    ],
+                  ],
                 ),
-              ),
-            ] else
-              const Text(
-                'You can submit a review after the provider accepts '
-                    'or completes the booking.',
-              ),
-          ],
-        ),
-      ),
-    );
-
-    rating.dispose();
-    review.dispose();
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      rating.dispose();
+      review.dispose();
+    }
   }
 
   @override

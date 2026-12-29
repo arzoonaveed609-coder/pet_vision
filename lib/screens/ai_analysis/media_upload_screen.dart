@@ -9,7 +9,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_compress/video_compress.dart';
 
 import '../../cloudinary_service.dart';
-
 import 'behavioral_quesstionaire_screen.dart';
 
 class MediaUploadScreen extends StatefulWidget {
@@ -29,7 +28,9 @@ class MediaUploadScreen extends StatefulWidget {
       _MediaUploadScreenState();
 }
 
-class _MediaUploadScreenState extends State<MediaUploadScreen> {
+class _MediaUploadScreenState
+    extends State<MediaUploadScreen> {
+
   final ImagePicker picker = ImagePicker();
 
   Uint8List? mediaBytes;
@@ -43,16 +44,21 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
   static const int maxVideoSize = 10 * 1024 * 1024;
 
   // IMAGE PICKER
-  Future<void> pickImage() async {
+  Future<void> pickImage(ImageSource source) async {
     try {
-      final file = await picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 90,
+      final XFile? file = await picker.pickImage(
+        source: source,
+        imageQuality: 100,
       );
 
       if (file == null) return;
 
-      final bytes = await file.readAsBytes();
+      final Uint8List bytes = await file.readAsBytes();
+
+      if (bytes.isEmpty) {
+        showMessage('Selected image is empty. Please try again.');
+        return;
+      }
 
       if (bytes.length > maxImageSize) {
         showMessage('Image size must be under 7 MB.');
@@ -66,9 +72,69 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
         fileName = file.name;
         mediaType = 'image';
       });
+
     } catch (e) {
-      showMessage('Could not select image: $e');
+      showMessage('Could not capture or select image: $e');
     }
+  }
+
+  // IMAGE SOURCE SELECTION
+  void showImageSourceDialog() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(20),
+        ),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+
+                const Text(
+                  'Select Image Source',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                ListTile(
+                  leading: const Icon(
+                    Icons.camera_alt,
+                    color: Colors.deepPurple,
+                  ),
+                  title: const Text('Take Photo'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    pickImage(ImageSource.camera);
+                  },
+                ),
+
+                ListTile(
+                  leading: const Icon(
+                    Icons.photo_library,
+                    color: Colors.deepPurple,
+                  ),
+                  title: const Text('Choose from Gallery'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    pickImage(ImageSource.gallery);
+                  },
+                ),
+
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   // VIDEO PICKER AND COMPRESSION
@@ -93,6 +159,7 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
       String finalFileName;
 
       if (originalSize > maxVideoSize) {
+
         showMessage('Compressing video. Please wait...');
 
         final compressedInfo =
@@ -128,6 +195,7 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
 
         finalFileName =
         '${file.name.split('.').first}_compressed.mp4';
+
       } else {
         finalBytes = await originalFile.readAsBytes();
         finalFileName = file.name;
@@ -145,6 +213,7 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
         'Video ready: '
             '${(finalBytes.length / (1024 * 1024)).toStringAsFixed(2)} MB',
       );
+
     } catch (e) {
       showMessage('Could not select or compress video: $e');
     } finally {
@@ -156,7 +225,7 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
     }
   }
 
-  // REMOVE SELECTED MEDIA
+  // REMOVE MEDIA
   void removeMedia() {
     setState(() {
       mediaBytes = null;
@@ -165,8 +234,9 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
     });
   }
 
-  // UPLOAD TO CLOUDINARY AND SAVE IN FIRESTORE
+  // UPLOAD AND CONTINUE
   Future<void> uploadAndContinue() async {
+
     if (mediaBytes == null ||
         fileName == null ||
         mediaType == null) {
@@ -218,9 +288,10 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
         );
       }
 
-      // VALIDATE CLOUDINARY URL
       if (!mediaUrl.startsWith('https://')) {
-        throw Exception('Cloudinary returned an invalid media URL.');
+        throw Exception(
+          'Cloudinary returned an invalid media URL.',
+        );
       }
 
       // FIRESTORE SAVE
@@ -242,21 +313,22 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
       if (!mounted) return;
 
       // NAVIGATE TO QUESTIONNAIRE
-      // mediaBytes is intentionally NOT passed here.
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => BehaviorQuestionnaireScreen(
-            petId: widget.petId,
-            petName: widget.petName,
-            species: widget.species,
-            mediaId: doc.id,
-            mediaUrl: mediaUrl,
-            fileName: selectedName,
-            mediaType: selectedType,
-          ),
+          builder: (context) =>
+              BehaviorQuestionnaireScreen(
+                petId: widget.petId,
+                petName: widget.petName,
+                species: widget.species,
+                mediaId: doc.id,
+                mediaUrl: mediaUrl,
+                fileName: selectedName,
+                mediaType: selectedType,
+              ),
         ),
       );
+
     } catch (e) {
       showMessage('Upload failed: $e');
     } finally {
@@ -282,12 +354,17 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
 
   // MEDIA PREVIEW
   Widget buildMediaPreview() {
+
     if (mediaBytes == null) {
       return Container(
-        height: 190,
+        height: 220,
+        width: double.infinity,
         decoration: BoxDecoration(
-          color: Colors.grey.shade200,
+          color: Colors.deepPurple.withValues(alpha: 0.06),
           borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: Colors.deepPurple.withValues(alpha: 0.25),
+          ),
         ),
         child: const Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -295,9 +372,15 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
             Icon(
               Icons.cloud_upload_outlined,
               size: 55,
+              color: Colors.deepPurple,
             ),
-            SizedBox(height: 10),
-            Text('Select a pet image or video'),
+            SizedBox(height: 12),
+            Text(
+              'Select a pet image or video',
+              style: TextStyle(
+                fontWeight: FontWeight.w500,
+              ),
+            ),
           ],
         ),
       );
@@ -308,15 +391,26 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
         borderRadius: BorderRadius.circular(16),
         child: Image.memory(
           mediaBytes!,
-          height: 220,
+          height: 240,
           width: double.infinity,
-          fit: BoxFit.cover,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (context, error, stackTrace) {
+            return Container(
+              height: 220,
+              color: Colors.grey.shade200,
+              child: const Center(
+                child: Text('Unable to preview image'),
+              ),
+            );
+          },
         ),
       );
     }
 
     return Container(
-      height: 190,
+      height: 220,
       decoration: BoxDecoration(
         color: Colors.blueGrey.shade50,
         borderRadius: BorderRadius.circular(16),
@@ -327,9 +421,15 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
           Icon(
             Icons.video_file,
             size: 65,
+            color: Colors.deepPurple,
           ),
           SizedBox(height: 10),
-          Text('Video selected successfully'),
+          Text(
+            'Video selected successfully',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
           Text('Ready to upload'),
         ],
       ),
@@ -338,18 +438,23 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
 
   @override
   Widget build(BuildContext context) {
+
     final isBusy = isUploading || isProcessingVideo;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Pet Behaviour Analysis'),
+        centerTitle: true,
       ),
+
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
+
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+
               Text(
                 'Pet: ${widget.petName}',
                 style: const TextStyle(
@@ -360,7 +465,12 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
 
               const SizedBox(height: 6),
 
-              Text('Species: ${widget.species}'),
+              Text(
+                'Species: ${widget.species}',
+                style: TextStyle(
+                  color: Colors.grey.shade700,
+                ),
+              ),
 
               const SizedBox(height: 24),
 
@@ -369,6 +479,7 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
               const SizedBox(height: 12),
 
               if (fileName != null) ...[
+
                 Text(
                   fileName!,
                   textAlign: TextAlign.center,
@@ -390,14 +501,18 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
 
               const SizedBox(height: 12),
 
+              // CAMERA AND GALLERY
               ElevatedButton.icon(
-                onPressed: isBusy ? null : pickImage,
-                icon: const Icon(Icons.image),
-                label: const Text('Select Image'),
+                onPressed: isBusy
+                    ? null
+                    : showImageSourceDialog,
+                icon: const Icon(Icons.camera_alt),
+                label: const Text('Select Image / Camera'),
               ),
 
               const SizedBox(height: 8),
 
+              // VIDEO
               ElevatedButton.icon(
                 onPressed: isBusy ? null : pickVideo,
                 icon: const Icon(Icons.video_library),
@@ -422,17 +537,35 @@ class _MediaUploadScreenState extends State<MediaUploadScreen> {
 
               const Spacer(),
 
+              // UPLOAD
               ElevatedButton(
                 onPressed: isBusy ? null : uploadAndContinue,
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(
+                    double.infinity,
+                    52,
+                  ),
+                  backgroundColor: Colors.deepPurple,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
                 child: isUploading
                     ? const SizedBox(
                   height: 22,
                   width: 22,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
+                    color: Colors.white,
                   ),
                 )
-                    : const Text('Upload & Continue'),
+                    : const Text(
+                  'Upload & Continue',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ],
           ),
