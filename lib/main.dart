@@ -19,7 +19,6 @@ import 'package:pet_vision/providers/remainder_provider.dart';
 import 'package:pet_vision/providers/ai_analysis_provider.dart';
 import 'package:pet_vision/providers/navigation_provider.dart';
 import 'package:pet_vision/providers/role_provider.dart';
-import 'package:pet_vision/services/local_reminder_notification_service.dart';
 import 'package:pet_vision/screens/roles/role_screen.dart';
 import 'package:pet_vision/screens/auth/login_screen.dart';
 import 'package:pet_vision/screens/auth/splash_screen.dart';
@@ -36,7 +35,6 @@ import 'package:pet_vision/screens/ai_analysis/behavioral_history_screen.dart';
 import 'package:pet_vision/screens/notifications/notifications_screen.dart';
 import 'package:pet_vision/screens/vet_finder/find_vet_screen.dart';
 import 'package:pet_vision/screens/health/health_tracking_module.dart';
-
 // =====================================================
 // GLOBAL NAVIGATOR KEY
 // =====================================================
@@ -398,8 +396,13 @@ class AuthGate extends StatelessWidget {
           return const SplashScreen();
         }
 
-        if (snapshot.data != null) {
-          return RoleGate(user: snapshot.data!);
+        final user = snapshot.data;
+
+        if (user != null) {
+          return _ConsultationNotificationBootstrap(
+            key: ValueKey(user.uid),
+            user: user,
+          );
         }
 
         return const LoginScreen();
@@ -407,6 +410,112 @@ class AuthGate extends StatelessWidget {
     );
   }
 }
+
+// =====================================================
+// CONSULTATION NOTIFICATION BOOTSTRAP
+// =====================================================
+
+class _ConsultationNotificationBootstrap
+    extends StatefulWidget {
+  final User user;
+
+  const _ConsultationNotificationBootstrap({
+    super.key,
+    required this.user,
+  });
+
+  @override
+  State<_ConsultationNotificationBootstrap> createState() =>
+      _ConsultationNotificationBootstrapState();
+}
+
+class _ConsultationNotificationBootstrapState
+    extends State<_ConsultationNotificationBootstrap> {
+
+  late final ReminderProvider _reminderProvider;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _reminderProvider = context.read<ReminderProvider>();
+
+    _initializeConsultationNotifications();
+  }
+
+  Future<void> _initializeConsultationNotifications() async {
+    try {
+      // Get logged-in user's Firestore profile.
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.user.uid)
+          .get();
+
+      if (!mounted) return;
+
+      if (!userDoc.exists) {
+        debugPrint(
+          'Consultation notifications: user profile missing.',
+        );
+        return;
+      }
+
+      final data = userDoc.data() ?? {};
+
+      final role = '${data['role'] ?? ''}'
+          .trim()
+          .toLowerCase();
+
+      debugPrint(
+        'PetVision logged-in user role: $role',
+      );
+
+      // Only Pet Owner and Veterinarian.
+      if (role != 'pet_owner' && role != 'veterinarian') {
+        debugPrint(
+          'Consultation notifications disabled for role: $role',
+        );
+        return;
+      }
+
+      // Initialize local notifications.
+      await LocalReminderNotificationService.initialize();
+
+      if (!mounted) return;
+
+      // Start appointment monitoring.
+      await _reminderProvider.startConsultationNotifications(
+        userId: widget.user.uid,
+        role: role,
+      );
+
+      debugPrint(
+        'Consultation notification monitoring started '
+            'for ${widget.user.uid} ($role).',
+      );
+    } catch (e, st) {
+      debugPrint(
+        'Consultation notification initialization error: $e',
+      );
+      debugPrintStack(stackTrace: st);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Existing role-based navigation remains unchanged.
+    return RoleGate(user: widget.user);
+  }
+
+  @override
+  void dispose() {
+    // Stop monitoring when this logged-in user leaves AuthGate.
+    _reminderProvider.stopConsultationNotifications();
+
+    super.dispose();
+  }
+}
+
 
 // =====================================================
 // LOADING AND ERROR
@@ -443,6 +552,13 @@ class _ErrorPage extends StatelessWidget {
 // PET OWNER SHELL
 // =====================================================
 
+// =====================================================
+// PET OWNER SHELL
+// =====================================================
+// =====================================================
+// PET OWNER SHELL
+// =====================================================
+
 class PetVisionShell extends StatefulWidget {
   final User user;
 
@@ -455,61 +571,80 @@ class PetVisionShell extends StatefulWidget {
 class _PetVisionShellState extends State<PetVisionShell> {
   @override
   Widget build(BuildContext context) {
-    final index =
-        context.watch<NavigationProvider>().selectedIndex;
+    final navigationProvider =
+    context.watch<NavigationProvider>();
+
+    final index = navigationProvider.selectedIndex;
 
     final pages = [
       _DashboardPage(
         user: widget.user,
-        onBell: () =>
-            context.read<NavigationProvider>().select(3),
+        onBell: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const NotificationsScreen(),
+            ),
+          );
+        },
       ),
       _MyPetsPage(user: widget.user),
       const FindVetScreen(),
-      const NotificationsScreen(),
+      const PetOwnerMarketplaceScreen(
+        initialIndex: 1,
+      ),
       _ProfilePage(user: widget.user),
     ];
 
-    return Scaffold(
-      body: SafeArea(
-        child: IndexedStack(
-          index: index,
-          children: pages,
+    return PopScope(
+      canPop: index == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && index != 0) {
+          context.read<NavigationProvider>().select(0);
+        }
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: IndexedStack(
+            index: index,
+            children: pages,
+          ),
         ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: (v) =>
-            context.read<NavigationProvider>().select(v),
-        backgroundColor: Colors.white,
-        indicatorColor: pvLavender,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.pets_outlined),
-            selectedIcon: Icon(Icons.pets),
-            label: 'My Pets',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.local_hospital_outlined),
-            selectedIcon: Icon(Icons.local_hospital),
-            label: 'Vet Services',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.notifications_none),
-            selectedIcon: Icon(Icons.notifications),
-            label: 'Notifications',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: index,
+          onDestinationSelected: (v) {
+            context.read<NavigationProvider>().select(v);
+          },
+          backgroundColor: Colors.white,
+          indicatorColor: pvLavender,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.pets_outlined),
+              selectedIcon: Icon(Icons.pets),
+              label: 'My Pets',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.local_hospital_outlined),
+              selectedIcon: Icon(Icons.local_hospital),
+              label: 'Vet Services',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.content_cut_outlined),
+              selectedIcon: Icon(Icons.content_cut),
+              label: 'Grooming & Boarding',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person),
+              label: 'Profile',
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -540,23 +675,11 @@ class _DashboardPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
       children: [
+        // HEADER - NO MENU BUTTON
         Row(
           children: [
-            IconButton(
-              tooltip: 'Menu',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => PetVisionMenuScreen(),
-                ),
-              ),
-              icon: const Icon(
-                Icons.menu_rounded,
-                color: pvPurple,
-              ),
-            ),
             const Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -579,13 +702,19 @@ class _DashboardPage extends StatelessWidget {
                       color: pvInk,
                     ),
                   ),
+                  SizedBox(height: 3),
                   Text(
                     'Let’s care for your best friend.',
-                    style: TextStyle(color: Colors.black54),
+                    style: TextStyle(
+                      color: Colors.black54,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
             ),
+
+            // NOTIFICATIONS
             CircleAvatar(
               radius: 25,
               backgroundColor: pvLavender,
@@ -593,59 +722,90 @@ class _DashboardPage extends StatelessWidget {
                 tooltip: 'Notifications',
                 onPressed: onBell,
                 icon: const Icon(
-                  Icons.notifications_none,
+                  Icons.notifications_none_rounded,
                   color: pvPurple,
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 22),
+
+        const SizedBox(height: 24),
+
+        // WELCOME BANNER
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 23,
+          ),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
               colors: [
-                Color(0xFF8769DA),
-                Color(0xFF5E43AE),
+                Color(0xFF987CE5),
+                Color(0xFF674AB9),
+                Color(0xFF52369D),
               ],
             ),
             borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: pvPurple.withOpacity(0.16),
+                blurRadius: 16,
+                offset: const Offset(0, 7),
+              ),
+            ],
           ),
-          child: const Row(
+          child: Row(
             children: [
-              Expanded(
+              const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Healthy Paws,\nHappy Life ♥',
+                      'Smart Care.\nHealthy Paws.',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 21,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 23,
+                        height: 1.25,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    SizedBox(height: 6),
+                    SizedBox(height: 10),
                     Text(
-                      'Care, records and AI analysis in one place.',
+                      'Everything your pet needs, '
+                          'all in one place.',
                       style: TextStyle(
                         color: Colors.white70,
-                        height: 1.4,
+                        fontSize: 13,
+                        height: 1.5,
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(
-                Icons.pets,
-                size: 65,
-                color: Colors.white70,
+              const SizedBox(width: 12),
+              Container(
+                height: 85,
+                width: 85,
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(23),
+                ),
+                child: const Icon(
+                  Icons.pets_rounded,
+                  size: 53,
+                  color: Colors.white,
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 25),
+
+        const SizedBox(height: 27),
+
+        // QUICK ACCESS
         const Text(
           'Quick Access',
           style: TextStyle(
@@ -654,30 +814,18 @@ class _DashboardPage extends StatelessWidget {
             color: pvInk,
           ),
         ),
+
         const SizedBox(height: 16),
+
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _AccessItem(
-              icon: Icons.content_cut,
-              label: 'Grooming\n& Boarding',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                    const PetOwnerMarketplaceScreen(
-                      initialIndex: 1,
-                    ),
-                  ),
-                );
-              },
-            ),
             _AccessItem(
               icon: Icons.psychology_outlined,
               label: 'AI Analysis',
               onTap: () => _openAIAnalysis(context),
             ),
+
             _AccessItem(
               icon: Icons.favorite_border,
               label: 'Health',
@@ -692,6 +840,7 @@ class _DashboardPage extends StatelessWidget {
                 );
               },
             ),
+
             _AccessItem(
               icon: Icons.lightbulb_outline,
               label: 'Care Tips',

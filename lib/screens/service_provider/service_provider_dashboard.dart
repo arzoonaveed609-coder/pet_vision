@@ -74,7 +74,7 @@ shrinkWrap: true,
 physics: const NeverScrollableScrollPhysics(),
 crossAxisSpacing: 12,
 mainAxisSpacing: 12,
-childAspectRatio: 1.45,
+  childAspectRatio: 1.10,
 children: [
 _DashboardActionCard(
 title: 'Add a Service',
@@ -899,7 +899,9 @@ _formatDate(data['scheduledAt']),
 _detailRow(
 'Time',
 _formatTime(data['timeSlot']),
+
 ),
+
 _detailRow(
 'Charges',
 data['charge'] == null
@@ -1110,7 +1112,7 @@ shrinkWrap: true,
 physics: const NeverScrollableScrollPhysics(),
 crossAxisSpacing: 12,
 mainAxisSpacing: 12,
-childAspectRatio: 1.65,
+  childAspectRatio: 1.00,
 children: [
 _summaryCard(
 context,

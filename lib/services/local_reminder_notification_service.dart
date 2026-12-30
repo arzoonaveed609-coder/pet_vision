@@ -21,6 +21,10 @@ class LocalReminderNotificationService {
 
   static bool _initialized = false;
 
+  // =====================================================
+  // INITIALIZE NOTIFICATION SERVICE
+  // =====================================================
+
   static Future<void> initialize() async {
     if (_initialized || kIsWeb) return;
 
@@ -62,6 +66,10 @@ class LocalReminderNotificationService {
     }
   }
 
+  // =====================================================
+  // NOTIFICATION ID
+  // =====================================================
+
   static int _notificationId(String documentId) {
     var hash = 0;
 
@@ -71,6 +79,10 @@ class LocalReminderNotificationService {
 
     return hash == 0 ? 1 : hash;
   }
+
+  // =====================================================
+  // SCHEDULE NORMAL PET REMINDER
+  // =====================================================
 
   static Future<void> schedule({
     required String documentId,
@@ -119,6 +131,75 @@ class LocalReminderNotificationService {
     );
   }
 
+  // =====================================================
+  // CONSULTATION TIME STARTED NOTIFICATION
+  // =====================================================
+
+  static Future<void> scheduleConsultationStarted({
+    required String appointmentId,
+    required DateTime appointmentDate,
+    required String timeSlot,
+  }) async {
+    final match = RegExp(
+      r'(\d{1,2}):(\d{2})\s*(AM|PM)?',
+      caseSensitive: false,
+    ).firstMatch(timeSlot.trim());
+
+    if (match == null) {
+      throw FormatException(
+        'Invalid appointment time: $timeSlot',
+      );
+    }
+
+    int hour = int.parse(match.group(1)!);
+    final minute = int.parse(match.group(2)!);
+    final period = match.group(3)?.toUpperCase();
+
+    if (period == 'PM' && hour < 12) {
+      hour += 12;
+    } else if (period == 'AM' && hour == 12) {
+      hour = 0;
+    }
+
+    if (hour > 23 || minute > 59) {
+      throw FormatException(
+        'Invalid appointment time: $timeSlot',
+      );
+    }
+
+    final consultationStart = DateTime(
+      appointmentDate.year,
+      appointmentDate.month,
+      appointmentDate.day,
+      hour,
+      minute,
+    );
+
+    if (!consultationStart.isAfter(DateTime.now())) {
+      debugPrint(
+        'Consultation already started. No notification scheduled.',
+      );
+      return;
+    }
+
+    await schedule(
+      documentId: 'consultation_started_$appointmentId',
+      title: 'Consultation Time Started',
+      body:
+      'Your scheduled consultation with the veterinarian has started. You can now connect.',
+      dueAt: consultationStart,
+    );
+
+    debugPrint(
+      'Consultation notification scheduled for $appointmentId '
+          'at $consultationStart',
+    );
+  }
+
+  // =====================================================
+  // CANCEL SINGLE NOTIFICATION
+  // =====================================================
+
   static Future<void> cancel(String documentId) async {
     if (kIsWeb) return;
 
@@ -129,12 +210,20 @@ class LocalReminderNotificationService {
     );
   }
 
+  // =====================================================
+  // CANCEL ALL NOTIFICATIONS
+  // =====================================================
+
   static Future<void> cancelAll() async {
     if (kIsWeb) return;
 
     await initialize();
     await _notifications.cancelAll();
   }
+
+  // =====================================================
+  // GET PENDING NOTIFICATIONS
+  // =====================================================
 
   static Future<List<PendingNotificationRequest>>
   getPendingReminders() async {

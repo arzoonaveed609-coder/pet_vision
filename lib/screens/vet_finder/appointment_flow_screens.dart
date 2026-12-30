@@ -8,7 +8,9 @@ import 'package:pet_vision/screens/shared/pv_widgets.dart';
 import 'package:pet_vision/screens/consultation/consultation_screens.dart';
 import 'package:pet_vision/theme/petvision_theme.dart';
 
-Stream<DocumentSnapshot<Map<String, dynamic>>> _watchAppt(String id) =>
+Stream<DocumentSnapshot<Map<String, dynamic>>> _watchAppt(
+    String id,
+    ) =>
     FirebaseFirestore.instance
         .collection('appointments')
         .doc(id)
@@ -19,16 +21,54 @@ void _backToHome(BuildContext context) {
   Navigator.of(context).popUntil((r) => r.isFirst);
 }
 
+/// Returns the complete appointment time range.
+/// Supports old appointments that only contain timeSlot.
+String _appointmentTimeText(
+    Map<String, dynamic> appointment,
+    DateTime? date,
+    ) {
+  final timeRange = '${appointment['timeRange'] ?? ''}'.trim();
+
+  if (timeRange.isNotEmpty) {
+    return timeRange;
+  }
+
+  final startTime =
+  '${appointment['timeSlot'] ?? ''}'.trim();
+
+  final endTime =
+  '${appointment['endTimeSlot'] ?? ''}'.trim();
+
+  if (startTime.isNotEmpty && endTime.isNotEmpty) {
+    return '$startTime - $endTime';
+  }
+
+  if (startTime.isNotEmpty) {
+    return startTime;
+  }
+
+  return date == null ? '-' : fmtClock(date);
+}
+
 /// Opens the right screen for an appointment.
-void openAppointment(BuildContext context, String id, String status) {
-  final answered = status == 'accepted' || status == 'rejected';
+void openAppointment(
+    BuildContext context,
+    String id,
+    String status,
+    ) {
+  final answered =
+      status == 'accepted' || status == 'rejected';
 
   Navigator.push(
     context,
     MaterialPageRoute(
       builder: (_) => answered
-          ? AppointmentResponseScreen(appointmentId: id)
-          : AppointmentDetailsScreen(appointmentId: id),
+          ? AppointmentResponseScreen(
+        appointmentId: id,
+      )
+          : AppointmentDetailsScreen(
+        appointmentId: id,
+      ),
     ),
   );
 }
@@ -57,11 +97,15 @@ class BookingPendingScreen extends StatelessWidget {
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          padding: const EdgeInsets.fromLTRB(
+            24,
+            0,
+            24,
+            24,
+          ),
           child: Column(
             children: [
               const Spacer(),
-
               Stack(
                 alignment: Alignment.bottomRight,
                 children: [
@@ -84,9 +128,7 @@ class BookingPendingScreen extends StatelessWidget {
                   ),
                 ],
               ),
-
               const SizedBox(height: 20),
-
               const Text(
                 'Booking Pending',
                 style: TextStyle(
@@ -95,17 +137,13 @@ class BookingPendingScreen extends StatelessWidget {
                   color: pvInk,
                 ),
               ),
-
               const SizedBox(height: 10),
-
               const Text(
                 'Your appointment request has been sent to the veterinarian.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 16),
               ),
-
               const SizedBox(height: 22),
-
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
@@ -128,9 +166,7 @@ class BookingPendingScreen extends StatelessWidget {
                   ],
                 ),
               ),
-
               const Spacer(),
-
               PvButton(
                 label: 'View Appointment Details',
                 color: pvTeal,
@@ -138,9 +174,10 @@ class BookingPendingScreen extends StatelessWidget {
                   Navigator.pushReplacement(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => AppointmentDetailsScreen(
-                        appointmentId: appointmentId,
-                      ),
+                      builder: (_) =>
+                          AppointmentDetailsScreen(
+                            appointmentId: appointmentId,
+                          ),
                     ),
                   );
                 },
@@ -174,21 +211,28 @@ class AppointmentResponseScreen extends StatelessWidget {
         centerTitle: true,
         title: const Text(
           'Appointment Response',
-          style: TextStyle(fontWeight: FontWeight.w700),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
-      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      body: StreamBuilder<
+          DocumentSnapshot<Map<String, dynamic>>>(
         stream: _watchAppt(appointmentId),
         builder: (context, snap) {
           if (snap.hasError) {
             return Center(
-              child: Text('Could not load appointment: ${snap.error}'),
+              child: Text(
+                'Could not load appointment: ${snap.error}',
+              ),
             );
           }
 
           if (!snap.hasData) {
             return const Center(
-              child: CircularProgressIndicator(color: pvTeal),
+              child: CircularProgressIndicator(
+                color: pvTeal,
+              ),
             );
           }
 
@@ -201,17 +245,31 @@ class AppointmentResponseScreen extends StatelessWidget {
           }
 
           final status = '${a['status'] ?? 'pending'}';
-          final accepted = status == 'accepted' || status == 'completed';
+
+          final accepted =
+              status == 'accepted' ||
+                  status == 'completed';
+
           final rejected = status == 'rejected';
 
           final date = tsToDate(a['appointmentDate']);
+
+          final timeText = _appointmentTimeText(
+            a,
+            date,
+          );
 
           final color = accepted
               ? pvGreen
               : (rejected ? pvRed : pvOrange);
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            padding: const EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              24,
+            ),
             children: [
               Container(
                 padding: const EdgeInsets.all(14),
@@ -231,7 +289,8 @@ class AppointmentResponseScreen extends StatelessWidget {
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment:
+                            CrossAxisAlignment.start,
                             children: [
                               Text(
                                 '${a['veterinarianName'] ?? 'Veterinarian'}',
@@ -251,9 +310,7 @@ class AppointmentResponseScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 12),
-
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
@@ -287,9 +344,7 @@ class AppointmentResponseScreen extends StatelessWidget {
                   ],
                 ),
               ),
-
               const SizedBox(height: 26),
-
               Center(
                 child: PvSuccessCircle(
                   color: color,
@@ -301,9 +356,7 @@ class AppointmentResponseScreen extends StatelessWidget {
                       : Icons.hourglass_top),
                 ),
               ),
-
               const SizedBox(height: 14),
-
               Center(
                 child: Text(
                   accepted
@@ -318,9 +371,7 @@ class AppointmentResponseScreen extends StatelessWidget {
                   ),
                 ),
               ),
-
               const SizedBox(height: 4),
-
               Center(
                 child: Text(
                   accepted
@@ -328,11 +379,10 @@ class AppointmentResponseScreen extends StatelessWidget {
                       : rejected
                       ? 'Please choose another time or veterinarian.'
                       : 'Waiting for the veterinarian to respond.',
+                  textAlign: TextAlign.center,
                 ),
               ),
-
               const SizedBox(height: 18),
-
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -348,19 +398,21 @@ class AppointmentResponseScreen extends StatelessWidget {
                           color: pvTeal,
                         ),
                         const SizedBox(width: 12),
-                        Text(
-                          'Date: ${date == null ? '-' : fmtDateLong(date)}',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            'Date: ${date == null ? '-' : fmtDateLong(date)}',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 12),
-
                     Row(
+                      crossAxisAlignment:
+                      CrossAxisAlignment.start,
                       children: [
                         const Icon(
                           Icons.access_time,
@@ -369,7 +421,7 @@ class AppointmentResponseScreen extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Time: ${a['timeSlot'] ?? (date == null ? '-' : fmtClock(date))}',
+                            'Time: $timeText',
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
@@ -381,7 +433,6 @@ class AppointmentResponseScreen extends StatelessWidget {
                   ],
                 ),
               ),
-
               const SizedBox(height: 22),
 
               PvButton(
@@ -391,13 +442,32 @@ class AppointmentResponseScreen extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => AppointmentDetailsScreen(
-                        appointmentId: appointmentId,
-                      ),
+                      builder: (_) =>
+                          AppointmentDetailsScreen(
+                            appointmentId: appointmentId,
+                          ),
                     ),
                   );
                 },
               ),
+
+              // Pet Owner: consultation chat.
+              // History remains accessible after slot expiry.
+              if (accepted) ...[
+                const SizedBox(height: 12),
+                PvButton(
+                  label: status == 'completed'
+                      ? 'View Consultation Chat'
+                      : 'Open Consultation Chat',
+                  color: pvTeal,
+                  onPressed: () {
+                    openConsultationChat(
+                      context,
+                      appointmentId,
+                    );
+                  },
+                ),
+              ],
             ],
           );
         },
@@ -469,21 +539,28 @@ class AppointmentDetailsScreen extends StatelessWidget {
         centerTitle: true,
         title: const Text(
           'Appointment Details',
-          style: TextStyle(fontWeight: FontWeight.w700),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
-      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      body: StreamBuilder<
+          DocumentSnapshot<Map<String, dynamic>>>(
         stream: _watchAppt(appointmentId),
         builder: (context, snap) {
           if (snap.hasError) {
             return Center(
-              child: Text('Could not load appointment: ${snap.error}'),
+              child: Text(
+                'Could not load appointment: ${snap.error}',
+              ),
             );
           }
 
           if (!snap.hasData) {
             return const Center(
-              child: CircularProgressIndicator(color: pvTeal),
+              child: CircularProgressIndicator(
+                color: pvTeal,
+              ),
             );
           }
 
@@ -496,8 +573,15 @@ class AppointmentDetailsScreen extends StatelessWidget {
           }
 
           final status = '${a['status'] ?? 'pending'}';
+
           final color = statusColor(status);
+
           final date = tsToDate(a['appointmentDate']);
+
+          final timeText = _appointmentTimeText(
+            a,
+            date,
+          );
 
           final msg = {
             'accepted':
@@ -514,10 +598,22 @@ class AppointmentDetailsScreen extends StatelessWidget {
           '${a['medicalRecordId'] ?? ''}'.trim();
 
           final hasPrescription =
-              status == 'completed' && medicalRecordId.isNotEmpty;
+              status == 'completed' &&
+                  medicalRecordId.isNotEmpty;
+
+          // Accepted aur completed appointments ki chat
+          // history dono cases mein accessible rahegi.
+          final canOpenChat =
+              status == 'accepted' ||
+                  status == 'completed';
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            padding: const EdgeInsets.fromLTRB(
+              20,
+              8,
+              20,
+              24,
+            ),
             children: [
               Center(
                 child: PvSuccessCircle(
@@ -530,9 +626,7 @@ class AppointmentDetailsScreen extends StatelessWidget {
                       : Icons.check),
                 ),
               ),
-
               const SizedBox(height: 12),
-
               Center(
                 child: Text(
                   statusLabel(status),
@@ -543,9 +637,7 @@ class AppointmentDetailsScreen extends StatelessWidget {
                   ),
                 ),
               ),
-
               const SizedBox(height: 6),
-
               Center(
                 child: Text(
                   msg,
@@ -553,9 +645,7 @@ class AppointmentDetailsScreen extends StatelessWidget {
                   style: const TextStyle(fontSize: 16),
                 ),
               ),
-
               const SizedBox(height: 20),
-
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -575,25 +665,21 @@ class AppointmentDetailsScreen extends StatelessWidget {
                       'Pet',
                       '${a['petName'] ?? 'Pet'} (${a['petType'] ?? 'Pet'})',
                     ),
-
                     const Divider(height: 1),
-
                     _detail(
                       Icons.calendar_today_outlined,
                       'Date',
-                      date == null ? '-' : fmtDateLong(date),
+                      date == null
+                          ? '-'
+                          : fmtDateLong(date),
                     ),
-
                     const Divider(height: 1),
-
                     _detail(
                       Icons.access_time,
-                      'Time',
-                      '${a['timeSlot'] ?? (date == null ? '-' : fmtClock(date))}',
+                      'Appointment Time',
+                      timeText,
                     ),
-
                     const Divider(height: 1),
-
                     _detail(
                       Icons.medical_services_outlined,
                       'Reason',
@@ -602,10 +688,27 @@ class AppointmentDetailsScreen extends StatelessWidget {
                   ],
                 ),
               ),
-
               const SizedBox(height: 22),
 
-              // PET OWNER: VIEW PRESCRIPTION (READ ONLY)
+              // Pet Owner: consultation chat.
+              // Expired appointments can still open history.
+              if (canOpenChat) ...[
+                PvButton(
+                  label: status == 'completed'
+                      ? 'View Consultation Chat'
+                      : 'Open Consultation Chat',
+                  color: pvTeal,
+                  onPressed: () {
+                    openConsultationChat(
+                      context,
+                      appointmentId,
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              // Pet Owner: view prescription (read only).
               if (hasPrescription) ...[
                 PvButton(
                   label: 'View Prescription',
@@ -622,7 +725,6 @@ class AppointmentDetailsScreen extends StatelessWidget {
                     );
                   },
                 ),
-
                 const SizedBox(height: 12),
               ],
 

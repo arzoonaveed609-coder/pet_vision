@@ -345,6 +345,11 @@ class _MarketplaceMenuCard extends StatelessWidget {
 // BOARDING & GROOMING GROUPS
 // =====================================================
 
+// =====================================================
+// ALL AVAILABLE SERVICES
+// BOARDING & GROOMING GROUPS
+// =====================================================
+
 class _ServiceDirectory extends StatefulWidget {
   const _ServiceDirectory();
 
@@ -526,16 +531,11 @@ class _ServiceDirectoryState extends State<_ServiceDirectory> {
 
     return Column(
       children: [
+        // Category heading - second back arrow removed.
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
           child: Row(
             children: [
-              IconButton(
-                onPressed: _backToCategories,
-                icon: const Icon(Icons.arrow_back),
-                color: _servicePurple,
-                tooltip: 'Back to Categories',
-              ),
               Expanded(
                 child: Text(
                   categoryTitle,
@@ -556,7 +556,9 @@ class _ServiceDirectoryState extends State<_ServiceDirectory> {
             ],
           ),
         ),
+
         const Divider(height: 1),
+
         Expanded(
           child: services.isEmpty
               ? Center(

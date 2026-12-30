@@ -2,6 +2,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+
 import 'package:pet_vision/models/vaccination_model.dart';
 import 'package:pet_vision/models/appointment_model.dart';
 import 'package:pet_vision/screens/vet_finder/appointment_flow_screens.dart';
@@ -10,7 +11,12 @@ import 'package:pet_vision/screens/vaccination/vaccination_screens.dart';
 import 'package:pet_vision/screens/vaccination/vaccination_reports_screen.dart';
 
 class MyRequestsScreen extends StatelessWidget {
-  const MyRequestsScreen({super.key});
+  final int initialTab;
+
+  const MyRequestsScreen({
+    super.key,
+    this.initialTab = 0,
+  });
 
   Widget _list(
       String collection,
@@ -26,15 +32,21 @@ class MyRequestsScreen extends StatelessWidget {
           .snapshots(),
       builder: (context, snap) {
         if (snap.hasError) {
-          return Center(child: Text('Could not load: ${snap.error}'));
+          return Center(
+            child: Text('Could not load: ${snap.error}'),
+          );
         }
 
         if (!snap.hasData) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
         }
 
         if (snap.data!.docs.isEmpty) {
-          return const Center(child: Text('No requests yet.'));
+          return const Center(
+            child: Text('No requests yet.'),
+          );
         }
 
         return ListView(
@@ -46,7 +58,6 @@ class MyRequestsScreen extends StatelessWidget {
       },
     );
   }
-
 
   Future<void> _showBookingActions(
       BuildContext context,
@@ -89,13 +100,10 @@ class MyRequestsScreen extends StatelessWidget {
                       '${booking['serviceName'] ?? 'Service'}',
                       style: Theme.of(ctx).textTheme.titleLarge,
                     ),
-
                     const SizedBox(height: 8),
-
                     Text(
                       'Status: ${booking['status'] ?? 'pending'}',
                     ),
-
                     const SizedBox(height: 16),
 
                     if (canReview) ...[
@@ -106,7 +114,6 @@ class MyRequestsScreen extends StatelessWidget {
                           fontSize: 16,
                         ),
                       ),
-
                       const SizedBox(height: 8),
 
                       ValueListenableBuilder<int>(
@@ -145,7 +152,8 @@ class MyRequestsScreen extends StatelessWidget {
                         maxLength: 500,
                         decoration: const InputDecoration(
                           labelText: 'Write your review',
-                          hintText: 'Share your service experience...',
+                          hintText:
+                          'Share your service experience...',
                           border: OutlineInputBorder(),
                         ),
                       ),
@@ -173,8 +181,8 @@ class MyRequestsScreen extends StatelessWidget {
                               return;
                             }
 
-                            final user =
-                                FirebaseAuth.instance.currentUser;
+                            final user = FirebaseAuth
+                                .instance.currentUser;
 
                             if (user == null) {
                               ScaffoldMessenger.of(ctx)
@@ -368,10 +376,13 @@ class MyRequestsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
+
+      // Selected tab is received from FindVetScreen.
+      initialIndex: initialTab.clamp(0, 2),
+
       child: Scaffold(
         appBar: AppBar(
           title: const Text('My Requests'),
-
           bottom: const TabBar(
             isScrollable: false,
             indicatorSize: TabBarIndicatorSize.tab,
@@ -391,11 +402,13 @@ class MyRequestsScreen extends StatelessWidget {
               ),
             ],
           ),
-
         ),
         body: TabBarView(
           children: [
+            // ============================================
             // APPOINTMENTS
+            // ============================================
+
             _list('appointments', (id, data) {
               final a = AppointmentModel.fromMap(id, data);
 
@@ -405,34 +418,53 @@ class MyRequestsScreen extends StatelessWidget {
                   '${data['timeSlot'] ?? fmtClock(a.date!)}';
 
               return ListTile(
-                title: Text('${a.petName} with ${a.veterinarianName}'),
+                title: Text(
+                  '${a.petName} with ${a.veterinarianName}',
+                ),
                 subtitle: Text('${a.reason}$when'),
                 isThreeLine: when.isNotEmpty,
                 trailing: StatusChip(
                   label: statusLabel(a.status),
                   color: statusColor(a.status),
                 ),
-                onTap: () => openAppointment(context, id, a.status),
+                onTap: () => openAppointment(
+                  context,
+                  id,
+                  a.status,
+                ),
               );
             }),
 
+            // ============================================
             // BOOKINGS
+            // ============================================
+
             _list('serviceBookings', (id, b) {
               return ListTile(
-                title: Text('${b['serviceName'] ?? 'Service'}'),
+                title: Text(
+                  '${b['serviceName'] ?? 'Service'}',
+                ),
                 subtitle: Text(
                   '${b['petName'] ?? 'Pet'} • '
                       '${b['timeSlot'] ?? 'Time pending'}',
                 ),
                 isThreeLine: true,
-                trailing: Text('${b['status'] ?? 'pending'}'),
-                onTap: () => _showBookingActions(context, id, b),
+                trailing: Text(
+                  '${b['status'] ?? 'pending'}',
+                ),
+                onTap: () => _showBookingActions(
+                  context,
+                  id,
+                  b,
+                ),
               );
             }),
 
+            // ============================================
             // VACCINATION
-            const _VaccinationTab(),
+            // ============================================
 
+            const _VaccinationTab(),
           ],
         ),
       ),
@@ -452,7 +484,9 @@ class _VaccinationTab extends StatelessWidget {
     final uid = FirebaseAuth.instance.currentUser?.uid;
 
     if (uid == null) {
-      return const Center(child: Text('Please login first.'));
+      return const Center(
+        child: Text('Please login first.'),
+      );
     }
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -463,12 +497,16 @@ class _VaccinationTab extends StatelessWidget {
       builder: (context, snap) {
         if (snap.hasError) {
           return Center(
-            child: Text('Could not load pets: ${snap.error}'),
+            child: Text(
+              'Could not load pets: ${snap.error}',
+            ),
           );
         }
 
         if (!snap.hasData) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
         }
 
         final pets = snap.data!.docs;
@@ -493,6 +531,7 @@ class _VaccinationTab extends StatelessWidget {
             _OwnerVaccinationRecommendations(ownerId: uid),
 
             const SizedBox(height: 20),
+
             const Text(
               'Vaccination Management',
               style: TextStyle(
@@ -522,7 +561,9 @@ class _VaccinationTab extends StatelessWidget {
                       style: TextStyle(fontSize: 16),
                     ),
                     SizedBox(height: 6),
-                    Text('Add a pet to manage its vaccinations.'),
+                    Text(
+                      'Add a pet to manage its vaccinations.',
+                    ),
                   ],
                 ),
               )
@@ -543,7 +584,8 @@ class _VaccinationTab extends StatelessWidget {
 // VACCINATION RECOMMENDATIONS SENT BY VETERINARIAN
 // =====================================================
 
-class _OwnerVaccinationRecommendations extends StatelessWidget {
+class _OwnerVaccinationRecommendations
+    extends StatelessWidget {
   final String ownerId;
 
   const _OwnerVaccinationRecommendations({
@@ -576,9 +618,11 @@ class _OwnerVaccinationRecommendations extends StatelessWidget {
           final aDate =
               (a.data()['createdAt'] as Timestamp?)?.toDate() ??
                   DateTime(2000);
+
           final bDate =
               (b.data()['createdAt'] as Timestamp?)?.toDate() ??
                   DateTime(2000);
+
           return bDate.compareTo(aDate);
         });
 
@@ -588,7 +632,10 @@ class _OwnerVaccinationRecommendations extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: const [
-                  Icon(Icons.info_outline, color: Colors.deepPurple),
+                  Icon(
+                    Icons.info_outline,
+                    color: Colors.deepPurple,
+                  ),
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -614,6 +661,10 @@ class _OwnerVaccinationRecommendations extends StatelessWidget {
   }
 }
 
+// =====================================================
+// RECOMMENDATION CARD
+// =====================================================
+
 class _RecommendationCard extends StatefulWidget {
   final String recommendationId;
   final Map<String, dynamic> data;
@@ -628,7 +679,8 @@ class _RecommendationCard extends StatefulWidget {
       _RecommendationCardState();
 }
 
-class _RecommendationCardState extends State<_RecommendationCard> {
+class _RecommendationCardState
+    extends State<_RecommendationCard> {
   bool _saving = false;
 
   Future<void> _addToSchedule() async {
@@ -641,7 +693,9 @@ class _RecommendationCardState extends State<_RecommendationCard> {
       final dateValue = data['recommendedDate'];
 
       if (dateValue is! Timestamp) {
-        throw Exception('Recommendation date is missing or invalid.');
+        throw Exception(
+          'Recommendation date is missing or invalid.',
+        );
       }
 
       final petId = '${data['petId'] ?? ''}';
@@ -649,7 +703,9 @@ class _RecommendationCardState extends State<_RecommendationCard> {
       final vaccine = '${data['vaccine'] ?? ''}';
 
       if (petId.isEmpty || vaccine.trim().isEmpty) {
-        throw Exception('Pet or vaccine information is missing.');
+        throw Exception(
+          'Pet or vaccine information is missing.',
+        );
       }
 
       final notes =
@@ -676,7 +732,9 @@ class _RecommendationCardState extends State<_RecommendationCard> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Added to your vaccination schedule.'),
+          content: Text(
+            'Added to your vaccination schedule.',
+          ),
         ),
       );
     } catch (e) {
@@ -697,6 +755,7 @@ class _RecommendationCardState extends State<_RecommendationCard> {
   @override
   Widget build(BuildContext context) {
     final data = widget.data;
+
     final vaccine = '${data['vaccine'] ?? 'Vaccine'}';
     final petName = '${data['petName'] ?? 'Pet'}';
     final vetName =
@@ -705,6 +764,7 @@ class _RecommendationCardState extends State<_RecommendationCard> {
     final status = '${data['status'] ?? 'pending'}';
 
     final dateValue = data['recommendedDate'];
+
     final recommendedDate = dateValue is Timestamp
         ? dateValue.toDate()
         : null;
@@ -716,7 +776,9 @@ class _RecommendationCardState extends State<_RecommendationCard> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0xFFE8E3F2)),
+        side: const BorderSide(
+          color: Color(0xFFE8E3F2),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -754,6 +816,7 @@ class _RecommendationCardState extends State<_RecommendationCard> {
             const SizedBox(height: 10),
             Text('Pet: $petName'),
             Text('Recommended by: $vetName'),
+
             if (recommendedDate != null)
               Text(
                 'Recommended date: '
@@ -761,11 +824,14 @@ class _RecommendationCardState extends State<_RecommendationCard> {
                     '${recommendedDate.month}/'
                     '${recommendedDate.year}',
               ),
+
             if (notes.trim().isNotEmpty) ...[
               const SizedBox(height: 6),
               Text('Vet notes: $notes'),
             ],
+
             const SizedBox(height: 12),
+
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
@@ -795,7 +861,6 @@ class _RecommendationCardState extends State<_RecommendationCard> {
   }
 }
 
-
 // =====================================================
 // PET CARD WITH VACCINATION AND REPORT OPTIONS
 // =====================================================
@@ -824,7 +889,9 @@ class _VaccinationPetCard extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE8E3F2)),
+        side: const BorderSide(
+          color: Color(0xFFE8E3F2),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -843,7 +910,8 @@ class _VaccinationPetCard extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment:
+                    CrossAxisAlignment.start,
                     children: [
                       Text(
                         petName,
@@ -855,7 +923,9 @@ class _VaccinationPetCard extends StatelessWidget {
                       if (details.isNotEmpty)
                         Text(
                           details,
-                          style: const TextStyle(color: Colors.black54),
+                          style: const TextStyle(
+                            color: Colors.black54,
+                          ),
                         ),
                     ],
                   ),

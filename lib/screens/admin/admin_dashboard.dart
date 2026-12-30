@@ -247,6 +247,55 @@ class _AdminServiceApprovalQueue extends StatelessWidget {
     );
   }
 
+  Future<void> _notifyAllPetOwners({
+    required String serviceName,
+    required bool isEdit,
+  }) async {
+    final db = FirebaseFirestore.instance;
+
+    final ownersSnapshot = await db
+        .collection('users')
+        .where('role', isEqualTo: 'pet_owner')
+        .get();
+
+    if (ownersSnapshot.docs.isEmpty) return;
+
+    const batchSize = 450;
+
+    for (var start = 0;
+    start < ownersSnapshot.docs.length;
+    start += batchSize) {
+      final batch = db.batch();
+
+      final end = (start + batchSize < ownersSnapshot.docs.length)
+          ? start + batchSize
+          : ownersSnapshot.docs.length;
+
+      for (final owner
+      in ownersSnapshot.docs.sublist(start, end)) {
+        final notificationRef =
+        db.collection('notifications').doc();
+
+        batch.set(notificationRef, {
+          'ownerId': owner.id,
+          'title': 'New Service Available',
+          'message':
+          'A service provider has published a new service or updated an existing service.',
+          'type': 'Update',
+          'category': 'Service published or updated',
+          'read': false,
+          'isCompleted': false,
+          'deliveryStatus': 'in_app',
+          'createdAt': FieldValue.serverTimestamp(),
+          'scheduledAt': FieldValue.serverTimestamp(),
+        });
+      } // Inner owner loop close
+
+      await batch.commit();
+    } // Outer batch loop close
+  } // Helper method close
+
+
   Future<void> _processService({
     required BuildContext context,
     required String serviceId,
@@ -291,7 +340,25 @@ class _AdminServiceApprovalQueue extends StatelessWidget {
       }
 
       await ref.update(update);
-
+      if (approve) {
+        try {
+          await _notifyAllPetOwners(
+            serviceName: isEdit
+                ? (service['pendingChanges'] is Map
+                ? ((service['pendingChanges'] as Map)['name'] ??
+                service['name'] ??
+                'Pet Care Service')
+                .toString()
+                : (service['name'] ?? 'Pet Care Service').toString())
+                : (service['name'] ?? 'Pet Care Service').toString(),
+            isEdit: isEdit,
+          );
+        } catch (notificationError) {
+          debugPrint(
+            'Service notification error: $notificationError',
+          );
+        }
+      }
       if (!context.mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(

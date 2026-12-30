@@ -1,9 +1,10 @@
+import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+
 import 'package:pet_vision/cloudinary_service.dart';
 import 'package:pet_vision/screens/consultation/consultation_screens.dart';
 import 'package:pet_vision/screens/shared/pv_widgets.dart';
@@ -26,13 +27,10 @@ class VeterinarianDashboard extends StatefulWidget {
       _VeterinarianDashboardState();
 }
 
-class _VeterinarianDashboardState
-    extends State<VeterinarianDashboard>
+class _VeterinarianDashboardState extends State<VeterinarianDashboard>
     with WidgetsBindingObserver {
   DocumentReference<Map<String, dynamic>> get _ref =>
-      FirebaseFirestore.instance
-          .collection('users')
-          .doc(widget.user.uid);
+      FirebaseFirestore.instance.collection('users').doc(widget.user.uid);
 
   String get _verificationStatus =>
       (widget.profile['verificationStatus'] ?? 'pending')
@@ -41,8 +39,6 @@ class _VeterinarianDashboardState
           .toLowerCase();
 
   bool get _approved => _verificationStatus == 'approved';
-
-  // PRESENCE
 
   Future<void> _presence(bool online) async {
     try {
@@ -54,8 +50,6 @@ class _VeterinarianDashboardState
       debugPrint('Presence update failed: $e');
     }
   }
-
-  // PUBLIC VETERINARIAN PROFILE SYNC
 
   Future<void> _syncPublicVetProfile({String? photoUrl}) async {
     try {
@@ -87,13 +81,11 @@ class _VeterinarianDashboardState
         'qualification': latestProfile['qualification'] ??
             widget.profile['qualification'] ??
             'Not provided',
-        'experience': (latestProfile['experience'] ??
-            widget.profile['experience'] ??
-            '')
+        'experience':
+        (latestProfile['experience'] ?? widget.profile['experience'] ?? '')
             .toString(),
-        'city': latestProfile['city'] ??
-            widget.profile['city'] ??
-            '',
+        'city': latestProfile['city'] ?? widget.profile['city'] ?? '',
+        'area': latestProfile['area'] ?? widget.profile['area'] ?? '',
         'photoUrl': photoUrl ??
             latestProfile['photoUrl'] ??
             widget.profile['photoUrl'] ??
@@ -110,12 +102,8 @@ class _VeterinarianDashboardState
         'reviewCount',
         'slotWindows',
       ]) {
-        final value =
-            latestProfile[field] ?? widget.profile[field];
-
-        if (value != null) {
-          publicData[field] = value;
-        }
+        final value = latestProfile[field] ?? widget.profile[field];
+        if (value != null) publicData[field] = value;
       }
 
       await FirebaseFirestore.instance
@@ -133,7 +121,6 @@ class _VeterinarianDashboardState
   @override
   void initState() {
     super.initState();
-
     WidgetsBinding.instance.addObserver(this);
     _presence(true);
     _syncPublicVetProfile();
@@ -150,8 +137,6 @@ class _VeterinarianDashboardState
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _presence(state == AppLifecycleState.resumed);
   }
-
-  // UPDATE PROFILE PHOTO
 
   Future<void> _updatePhoto() async {
     try {
@@ -185,131 +170,844 @@ class _VeterinarianDashboardState
     }
   }
 
-  // PROFESSIONAL PROFILE
+  void _openManageSlots() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _VetManageSlotsScreen(
+          veterinarianId: widget.user.uid,
+          enabled: _approved,
+        ),
+      ),
+    );
+  }
+
+  Widget _profileDetail(String label, dynamic value) {
+    final displayValue =
+    value == null || value.toString().trim().isEmpty
+        ? 'Not provided'
+        : value.toString();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.black54,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            displayValue,
+            style: const TextStyle(
+              color: pvInk,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _professionalProfile(
       Map<String, dynamic> profile,
       bool approved,
       ) {
-    return Column(
-      children: [
-        InfoCard(
-          items: {
-            'Name': profile['fullName'] ?? '',
-            'Clinic': profile['clinicName'] ?? 'Not provided',
-            'City / Area': profile['city'] ?? 'Not provided',
-            'Qualification':
-            profile['qualification'] ?? 'Not provided',
-            'Experience':
-            profile['experience']?.toString() ?? 'Not provided',
-            'Verification':
-            approved ? 'Verified' : 'Pending admin verification',
-          },
-        ),
-        const SizedBox(height: 8),
-        Card(
-          child: ListTile(
-            leading: const Icon(
-              Icons.photo_camera_outlined,
-              color: pvPurple,
+    final photoUrl = (profile['photoUrl'] ?? '').toString().trim();
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.badge_outlined, color: pvPurple, size: 21),
+                SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    'Professional Profile',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: pvInk,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            title: const Text('Profile photo'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _updatePhoto,
-          ),
+            const Divider(height: 24),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _profileDetail('Full Name', profile['fullName']),
+                      _profileDetail('Clinic Name', profile['clinicName']),
+                      _profileDetail('City', profile['city']),
+                      _profileDetail('Area', profile['area']),
+                      _profileDetail(
+                        'Qualification',
+                        profile['qualification'],
+                      ),
+                      _profileDetail(
+                        'Experience',
+                        profile['experience'] == null ||
+                            profile['experience'].toString().isEmpty
+                            ? 'Not provided'
+                            : '${profile['experience']} years',
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Icon(
+                            approved
+                                ? Icons.verified
+                                : Icons.pending_outlined,
+                            size: 17,
+                            color: approved ? Colors.green : Colors.orange,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              approved
+                                  ? 'Verified Veterinarian'
+                                  : 'Pending Admin Verification',
+                              style: TextStyle(
+                                color: approved
+                                    ? Colors.green.shade700
+                                    : Colors.orange.shade800,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Column(
+                  children: [
+                    Stack(
+                      children: [
+                        CircleAvatar(
+                          radius: 47,
+                          backgroundColor: pvLavender,
+                          backgroundImage: photoUrl.isNotEmpty
+                              ? NetworkImage(photoUrl)
+                              : null,
+                          child: photoUrl.isEmpty
+                              ? const Icon(
+                            Icons.person,
+                            size: 48,
+                            color: pvPurple,
+                          )
+                              : null,
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Material(
+                            color: pvPurple,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: _updatePhoto,
+                              child: const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Icon(
+                                  Icons.camera_alt_outlined,
+                                  color: Colors.white,
+                                  size: 17,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: _updatePhoto,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        'Change Photo',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
-
-  // DASHBOARD
 
   @override
   Widget build(BuildContext context) {
     final user = widget.user;
     final profile = widget.profile;
     final approved = _approved;
+
     return RoleScaffold(
       title: 'Veterinarian Portal',
-      subtitle: 'Welcome, ${profile['fullName'] ?? 'Doctor'}',
+      subtitle: 'Smart Care. Healthy Paws.',
       icon: Icons.medical_services_outlined,
+      showWelcomeHeader: false,
       destinations: const [
         'Appointments',
         'Patient Records',
         'My Profile',
       ],
       children: [
-        VerificationBanner(
-          approved: _approved,
-          role: 'Veterinarian',
-        ),
-
-        const SectionTitle('Appointment requests'),
-
-        _AppointmentManager(
-          userId: user.uid,
-          veterinarian: true,
-          enabled: _approved,
-        ),
-
-        const SectionTitle('Manage Available Slots'),
-
-        _VetSlotManager(
-          veterinarianId: user.uid,
-          enabled: _approved,
-        ),
-
-        const SizedBox(height: 12),
-
-        const SectionTitle('Patient Vaccination History'),
-
-        _VeterinarianVaccinationHistory(
+        const SizedBox(height: 8),
+        _professionalProfile(profile, approved),
+        const SizedBox(height: 16),
+        _VetAppointmentStatusGrid(
           veterinarianId: user.uid,
           enabled: approved,
+          onManageSlots: _openManageSlots,
         ),
-
-        const SectionTitle('Professional profile'),
-
-        _professionalProfile(profile, approved),
+        const SizedBox(height: 20),
       ],
     );
   }
 }
 
-// ==================================================
-// APPOINTMENT MANAGER
-// ==================================================
+// =====================================================
+// APPOINTMENT STATUS GRID
+// =====================================================
 
-class _AppointmentManager extends StatelessWidget {
+class _VetAppointmentStatusGrid extends StatelessWidget {
+  final String veterinarianId;
+  final bool enabled;
+  final VoidCallback onManageSlots;
+
+  const _VetAppointmentStatusGrid({
+    required this.veterinarianId,
+    required this.enabled,
+    required this.onManageSlots,
+  });
+
+  Query<Map<String, dynamic>> get _query {
+    return FirebaseFirestore.instance
+        .collection('appointments')
+        .where(
+      Filter.or(
+        Filter('veterinarianId', isEqualTo: veterinarianId),
+        Filter('vetId', isEqualTo: veterinarianId),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) {
+      return const Card(
+        child: ListTile(
+          leading: Icon(Icons.lock_outline, color: Colors.orange),
+          title: Text('Appointment requests are locked.'),
+          subtitle: Text(
+            'Your veterinarian profile needs admin approval.',
+          ),
+        ),
+      );
+    }
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _query.snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Card(
+            child: ListTile(
+              leading: const Icon(Icons.error_outline, color: Colors.red),
+              title: const Text('Unable to load appointment counts'),
+              subtitle: Text(snapshot.error.toString()),
+            ),
+          );
+        }
+
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final docs = snapshot.data!.docs;
+
+        int count(String status) {
+          return docs.where((doc) {
+            return (doc.data()['status'] ?? '')
+                .toString()
+                .trim()
+                .toLowerCase() ==
+                status;
+          }).length;
+        }
+
+        return GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: 1.65,
+          children: [
+            _VetStatusCard(
+              title: 'Total Requests',
+              count: docs.length,
+              icon: Icons.calendar_month_outlined,
+              color: pvPurple,
+              onTap: () => _openStatus(context, 'all'),
+            ),
+            _VetStatusCard(
+              title: 'Pending Requests',
+              count: count('pending'),
+              icon: Icons.pending_actions,
+              color: Colors.orange,
+              onTap: () => _openStatus(context, 'pending'),
+            ),
+            _VetStatusCard(
+              title: 'Accepted Requests',
+              count: count('accepted'),
+              icon: Icons.check_circle_outline,
+              color: Colors.green,
+              onTap: () => _openStatus(context, 'accepted'),
+            ),
+            _VetStatusCard(
+              title: 'Completed Requests',
+              count: count('completed'),
+              icon: Icons.task_alt,
+              color: pvPurple,
+              onTap: () => _openStatus(context, 'completed'),
+            ),
+            _VetStatusCard(
+              title: 'Rejected Requests',
+              count: count('rejected'),
+              icon: Icons.cancel_outlined,
+              color: Colors.red,
+              onTap: () => _openStatus(context, 'rejected'),
+            ),
+            _VetManageSlotsCard(onTap: onManageSlots),
+          ],
+        );
+      },
+    );
+  }
+
+  void _openStatus(BuildContext context, String status) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _VetAppointmentStatusScreen(
+          veterinarianId: veterinarianId,
+          status: status,
+        ),
+      ),
+    );
+  }
+}
+
+// =====================================================
+// APPOINTMENT STATUS CARD
+// =====================================================
+
+class _VetStatusCard extends StatelessWidget {
+  final String title;
+  final int count;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _VetStatusCard({
+    required this.title,
+    required this.count,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 21,
+                backgroundColor: color.withOpacity(0.12),
+                child: Icon(icon, color: color, size: 21),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '$count',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                      ),
+                    ),
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// =====================================================
+// MANAGE SLOTS DASHBOARD CARD
+// =====================================================
+
+class _VetManageSlotsCard extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _VetManageSlotsCard({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: const Padding(
+          padding: EdgeInsets.all(12),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 21,
+                backgroundColor: pvLavender,
+                child: Icon(
+                  Icons.calendar_month,
+                  color: pvPurple,
+                  size: 21,
+                ),
+              ),
+              SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.arrow_forward, color: pvPurple, size: 19),
+                    SizedBox(height: 4),
+                    Text(
+                      'Manage Slots',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// =====================================================
+// APPOINTMENT STATUS SCREEN
+// =====================================================
+
+class _VetAppointmentStatusScreen extends StatelessWidget {
+  final String veterinarianId;
+  final String status;
+
+  const _VetAppointmentStatusScreen({
+    required this.veterinarianId,
+    required this.status,
+  });
+
+  String get _title {
+    switch (status) {
+      case 'all':
+        return 'Total Requests';
+      case 'pending':
+        return 'Pending Requests';
+      case 'accepted':
+        return 'Accepted Requests';
+      case 'rejected':
+        return 'Rejected Requests';
+      case 'completed':
+        return 'Completed Requests';
+      default:
+        return 'Appointments';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(_title)),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _AppointmentManager(
+            userId: veterinarianId,
+            veterinarian: true,
+            enabled: true,
+            initialStatus: status == 'all' ? null : status,
+            showSummary: false,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =====================================================
+// MANAGE AVAILABLE SLOTS SCREEN
+// =====================================================
+
+class _VetManageSlotsScreen extends StatelessWidget {
+  final String veterinarianId;
+  final bool enabled;
+
+  const _VetManageSlotsScreen({
+    required this.veterinarianId,
+    required this.enabled,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _VetSlotManager(
+            veterinarianId: veterinarianId,
+            enabled: enabled,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =====================================================
+// APPOINTMENT MANAGER
+// =====================================================
+
+class _AppointmentManager extends StatefulWidget {
   final String userId;
   final bool veterinarian;
   final bool enabled;
+  final String? initialStatus;
+  final bool showSummary;
 
   const _AppointmentManager({
     required this.userId,
     required this.veterinarian,
     required this.enabled,
+    this.initialStatus,
+    this.showSummary = true,
   });
+
+  @override
+  State<_AppointmentManager> createState() =>
+      _AppointmentManagerState();
+}
+
+class _AppointmentManagerState extends State<_AppointmentManager> {
+  Timer? _statusRefreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Refresh displayed appointment status when scheduled end time passes.
+    _statusRefreshTimer = Timer.periodic(
+      const Duration(seconds: 30),
+          (_) {
+        if (mounted) {
+          setState(() {});
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _statusRefreshTimer?.cancel();
+    super.dispose();
+  }
 
   Query<Map<String, dynamic>> _appointmentQuery() {
     final collection =
     FirebaseFirestore.instance.collection('appointments');
 
-    if (veterinarian) {
+    if (widget.veterinarian) {
       return collection.where(
         Filter.or(
-          Filter('veterinarianId', isEqualTo: userId),
-          Filter('vetId', isEqualTo: userId),
+          Filter('veterinarianId', isEqualTo: widget.userId),
+          Filter('vetId', isEqualTo: widget.userId),
         ),
       );
     }
 
-    return collection.where('ownerId', isEqualTo: userId);
+    return collection.where('ownerId', isEqualTo: widget.userId);
+  }
+
+  DateTime? _getDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
+
+  bool _isAcceptedWithoutConsultation(Map<String, dynamic> data) {
+    final rawStatus =
+    (data['status'] ?? '').toString().trim().toLowerCase();
+
+    if (rawStatus != 'accepted') return false;
+
+    final endTime = _getDate(data['endTime']);
+
+    if (endTime == null) return false;
+
+    return DateTime.now().isAfter(endTime);
+  }
+
+  String _displayAppointmentStatus(Map<String, dynamic> data) {
+    if (_isAcceptedWithoutConsultation(data)) {
+      return 'ACCEPTED — NO CONSULTATION';
+    }
+
+    return (data['status'] ?? 'pending')
+        .toString()
+        .trim()
+        .toUpperCase();
+  }
+
+  String _firstAvailable(
+      Map<String, dynamic> data,
+      List<String> fields, {
+        String fallback = '',
+      }) {
+    for (final field in fields) {
+      final value = data[field];
+      if (value != null && value.toString().trim().isNotEmpty) {
+        return value.toString().trim();
+      }
+    }
+    return fallback;
+  }
+
+  Widget _requestDetail(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 105,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.black54,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value.isEmpty ? 'Not provided' : value,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: pvInk,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _totalRequestCard(
+      BuildContext context,
+      QueryDocumentSnapshot<Map<String, dynamic>> doc,
+      ) {
+    final x = doc.data();
+
+    final ownerName = _firstAvailable(
+      x,
+      ['ownerName', 'petOwnerName', 'userName', 'fullName'],
+      fallback: 'Pet Owner',
+    );
+
+    final ownerEmail = _firstAvailable(
+      x,
+      ['ownerEmail', 'petOwnerEmail', 'email', 'userEmail'],
+      fallback: 'Email not available',
+    );
+
+    final petName = _firstAvailable(
+      x,
+      ['petName'],
+      fallback: 'Pet',
+    );
+
+    final requestType = _firstAvailable(
+      x,
+      ['reason', 'appointmentType', 'requestType', 'type'],
+      fallback: 'Checkup',
+    );
+
+    final noConsultation = _isAcceptedWithoutConsultation(x);
+    final status = _displayAppointmentStatus(x);
+
+    final date = tsToDate(x['appointmentDate']);
+
+    final dateText = date == null
+        ? 'Not provided'
+        : fmtDateShort(date);
+
+    final timeText = _firstAvailable(
+      x,
+      ['timeRange', 'timeSlot'],
+      fallback: date == null ? 'Not provided' : fmtClock(date),
+    );
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(
+                  backgroundColor: pvLavender,
+                  child: Icon(Icons.pets, color: pvPurple),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    ownerName,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: pvInk,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: noConsultation
+                          ? Colors.orange.shade100
+                          : pvLavender,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      status,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: noConsultation
+                            ? Colors.deepOrange.shade800
+                            : pvPurple,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 22),
+            _requestDetail('Email', ownerEmail),
+            _requestDetail('Pet Name', petName),
+            _requestDetail('Request', requestType),
+            _requestDetail('Date', dateText),
+            _requestDetail('Time', timeText),
+            if (noConsultation) ...[
+              const SizedBox(height: 5),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                    color: Colors.orange.withOpacity(0.25),
+                  ),
+                ),
+                child: Text(
+                  'The veterinarian accepted the appointment, '
+                      'but no consultation occurred.',
+                  style: TextStyle(
+                    color: Colors.deepOrange.shade800,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled && veterinarian) {
+    if (!widget.enabled && widget.veterinarian) {
       return const Card(
         child: ListTile(
           leading: Icon(Icons.lock_outline),
@@ -327,10 +1025,7 @@ class _AppointmentManager extends StatelessWidget {
         if (snap.hasError) {
           return Card(
             child: ListTile(
-              leading: const Icon(
-                Icons.error_outline,
-                color: Colors.red,
-              ),
+              leading: const Icon(Icons.error_outline, color: Colors.red),
               title: const Text('Unable to load appointments'),
               subtitle: Text(snap.error.toString()),
             ),
@@ -338,12 +1033,19 @@ class _AppointmentManager extends StatelessWidget {
         }
 
         if (!snap.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(),
-          );
+          return const Center(child: CircularProgressIndicator());
         }
 
-        final docs = snap.data!.docs.toList()
+        // Filter using original Firestore status, not display status.
+        final docs = snap.data!.docs.where((doc) {
+          if (widget.initialStatus == null) return true;
+
+          return (doc.data()['status'] ?? '')
+              .toString()
+              .trim()
+              .toLowerCase() ==
+              widget.initialStatus!.toLowerCase();
+        }).toList()
           ..sort((a, b) {
             final dateA =
                 tsToDate(a.data()['createdAt']) ?? DateTime(2000);
@@ -353,42 +1055,71 @@ class _AppointmentManager extends StatelessWidget {
           });
 
         if (docs.isEmpty) {
-          return const Card(
+          return Card(
             child: ListTile(
-              leading: Icon(Icons.calendar_today),
-              title: Text('No appointment requests yet.'),
-              subtitle: Text(
-                'New appointment requests will appear here.',
+              leading: const Icon(Icons.calendar_today),
+              title: Text(
+                widget.initialStatus == null
+                    ? 'No appointment requests yet.'
+                    : 'No ${widget.initialStatus!.toUpperCase()} appointments.',
+              ),
+              subtitle: const Text(
+                'Appointments will appear here when available.',
               ),
             ),
           );
         }
 
-        final pending =
-            docs.where((d) => d.data()['status'] == 'pending').length;
-        final accepted =
-            docs.where((d) => d.data()['status'] == 'accepted').length;
-        final completed =
-            docs.where((d) => d.data()['status'] == 'completed').length;
+        int count(String status) {
+          return docs.where((d) {
+            return (d.data()['status'] ?? '')
+                .toString()
+                .trim()
+                .toLowerCase() ==
+                status;
+          }).length;
+        }
+
+        final pending = count('pending');
+        final accepted = count('accepted');
+        final rejected = count('rejected');
+        final completed = count('completed');
+
+        // Total Requests screen: read-only cards, without action menu.
+        final isTotalRequests =
+            widget.veterinarian && widget.initialStatus == null;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _StatusCount(label: 'Total', count: docs.length),
-                _StatusCount(label: 'Pending', count: pending),
-                _StatusCount(label: 'Accepted', count: accepted),
-                _StatusCount(label: 'Completed', count: completed),
-              ],
-            ),
-            const SizedBox(height: 12),
-
+            if (widget.showSummary) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _StatusCount(label: 'Total', count: docs.length),
+                  _StatusCount(label: 'Pending', count: pending),
+                  _StatusCount(label: 'Accepted', count: accepted),
+                  _StatusCount(label: 'Rejected', count: rejected),
+                  _StatusCount(label: 'Completed', count: completed),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
             ...docs.map((d) {
               final x = d.data();
-              final status = (x['status'] ?? 'pending').toString();
+
+              final rawStatus = (x['status'] ?? 'pending')
+                  .toString()
+                  .trim()
+                  .toLowerCase();
+
+              final noConsultation =
+              _isAcceptedWithoutConsultation(x);
+
+              final displayStatus =
+              _displayAppointmentStatus(x);
+
               final date = tsToDate(x['appointmentDate']);
 
               final when = date == null
@@ -396,16 +1127,17 @@ class _AppointmentManager extends StatelessWidget {
                   : '\n${fmtDateShort(date)} • '
                   '${x['timeSlot'] ?? fmtClock(date)}';
 
+              if (isTotalRequests) {
+                return _totalRequestCard(context, d);
+              }
+
               return Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
                   contentPadding: const EdgeInsets.all(12),
-                  leading: CircleAvatar(
+                  leading: const CircleAvatar(
                     backgroundColor: pvLavender,
-                    child: const Icon(
-                      Icons.pets,
-                      color: pvPurple,
-                    ),
+                    child: Icon(Icons.pets, color: pvPurple),
                   ),
                   title: Text(
                     '${x['petName'] ?? 'Pet'} • '
@@ -413,22 +1145,40 @@ class _AppointmentManager extends StatelessWidget {
                   ),
                   subtitle: Padding(
                     padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      '${x['reason'] ?? 'Consultation'}'
-                          '$when\nStatus: ${status.toUpperCase()}',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${x['reason'] ?? 'Consultation'}'
+                              '$when\nStatus: $displayStatus',
+                        ),
+                        if (noConsultation) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            'The veterinarian accepted the appointment, '
+                                'but no consultation occurred.',
+                            style: TextStyle(
+                              color: Colors.deepOrange.shade800,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   isThreeLine: true,
-                  onTap: status == 'accepted' || status == 'completed'
+                  onTap: rawStatus == 'accepted' ||
+                      rawStatus == 'completed'
                       ? () => openConsultationChat(context, d.id)
                       : null,
-                  trailing: veterinarian
+                  trailing: widget.veterinarian
                       ? PopupMenuButton<String>(
                     onSelected: (value) async {
                       await _handleAction(context, d, value);
                     },
                     itemBuilder: (context) => [
-                      if (status == 'pending') ...[
+                      if (rawStatus == 'pending') ...[
                         const PopupMenuItem(
                           value: 'accepted',
                           child: Text('Accept appointment'),
@@ -438,12 +1188,7 @@ class _AppointmentManager extends StatelessWidget {
                           child: Text('Reject appointment'),
                         ),
                       ],
-
-                      if (status == 'accepted') ...[
-                        const PopupMenuItem(
-                          value: 'completed',
-                          child: Text('Mark completed'),
-                        ),
+                      if (rawStatus == 'accepted') ...[
                         const PopupMenuItem(
                           value: 'chat',
                           child: Text('Open consultation chat'),
@@ -468,8 +1213,7 @@ class _AppointmentManager extends StatelessWidget {
                           ),
                         ),
                       ],
-
-                      if (status == 'completed') ...[
+                      if (rawStatus == 'completed') ...[
                         const PopupMenuItem(
                           value: 'chat',
                           child: Text('Open consultation chat'),
@@ -479,7 +1223,7 @@ class _AppointmentManager extends StatelessWidget {
                           child: Text('Consultation details'),
                         ),
                         const PopupMenuItem(
-                          value: 'vaccination',
+                          value: 'vaccination_view',
                           child: Row(
                             children: [
                               Icon(
@@ -487,7 +1231,7 @@ class _AppointmentManager extends StatelessWidget {
                                 color: Colors.deepPurple,
                               ),
                               SizedBox(width: 10),
-                              Text('Add Vaccination'),
+                              Text('View Vaccination Details'),
                             ],
                           ),
                         ),
@@ -540,14 +1284,123 @@ class _AppointmentManager extends StatelessWidget {
         return;
       }
 
+      if (value == 'vaccination_view') {
+        final latest = await doc.reference.get();
+
+        if (!latest.exists) {
+          throw Exception('Appointment no longer exists.');
+        }
+
+        final latestData = latest.data() ?? {};
+
+        final latestStatus = (latestData['status'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+
+        if (latestStatus != 'completed') {
+          throw Exception(
+            'Vaccination details are only available for completed appointments.',
+          );
+        }
+
+        final latestVetId =
+        (latestData['veterinarianId'] ?? latestData['vetId'] ?? '')
+            .toString();
+
+        if (latestVetId != widget.userId) {
+          throw Exception(
+            'You are not authorized to view these details.',
+          );
+        }
+
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => _VetVaccinationDetailsScreen(
+              appointmentId: doc.id,
+            ),
+          ),
+        );
+        return;
+      }
+
       if (value == 'vaccination') {
+        final latest = await doc.reference.get();
+
+        if (!latest.exists) {
+          throw Exception('Appointment no longer exists.');
+        }
+
+        final latestData = latest.data() ?? {};
+
+        final latestStatus =
+        (latestData['status'] ?? '').toString().trim().toLowerCase();
+
+        if (latestStatus != 'accepted') {
+          throw Exception(
+            'Vaccination can only be added to accepted appointments.',
+          );
+        }
+
+        final latestVetId =
+        (latestData['veterinarianId'] ?? latestData['vetId'] ?? '')
+            .toString();
+
+        if (latestVetId != widget.userId) {
+          throw Exception(
+            'You are not authorized to update this appointment.',
+          );
+        }
+
         await _showAppointmentVaccinationDialog(
           context: context,
           appointmentId: doc.id,
-          appointment: doc.data(),
-          veterinarianId: userId,
+          appointment: latestData,
+          veterinarianId: widget.userId,
         );
         return;
+      }
+
+      // Only accept/reject status changes are handled here.
+      // Consultation completion is saved by PrescriptionScreen.
+      if (value != 'accepted' && value != 'rejected') {
+        return;
+      }
+
+      final latest = await doc.reference.get();
+
+      if (!latest.exists) {
+        throw Exception('Appointment no longer exists.');
+      }
+
+      final latestData = latest.data() ?? {};
+
+      final latestStatus = (latestData['status'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+
+      final latestVetId =
+      (latestData['veterinarianId'] ?? latestData['vetId'] ?? '')
+          .toString();
+
+      if (latestVetId != widget.userId) {
+        throw Exception(
+          'You are not authorized to update this appointment.',
+        );
+      }
+
+      if (value == 'accepted' && latestStatus != 'pending') {
+        throw Exception(
+          'Only pending appointments can be accepted.',
+        );
+      }
+
+      if (value == 'rejected' && latestStatus != 'pending') {
+        throw Exception(
+          'Only pending appointments can be rejected.',
+        );
       }
 
       final update = <String, dynamic>{
@@ -557,14 +1410,8 @@ class _AppointmentManager extends StatelessWidget {
 
       if (value == 'accepted') {
         update['acceptedAt'] = FieldValue.serverTimestamp();
-      }
-
-      if (value == 'rejected') {
+      } else if (value == 'rejected') {
         update['rejectedAt'] = FieldValue.serverTimestamp();
-      }
-
-      if (value == 'completed') {
-        update['completedAt'] = FieldValue.serverTimestamp();
       }
 
       await doc.reference.update(update);
@@ -578,377 +1425,381 @@ class _AppointmentManager extends StatelessWidget {
       }
     }
   }
-}
 
-// ==================================================
-// STATUS COUNTS
-// ==================================================
+  // =====================================================
+  // APPOINTMENT VACCINATION DIALOG
+  // ONLY ACCEPTED APPOINTMENTS ARE ALLOWED
+  // =====================================================
 
-Future<void> _showAppointmentVaccinationDialog({
-  required BuildContext context,
-  required String appointmentId,
-  required Map<String, dynamic> appointment,
-  required String veterinarianId,
-}) async {
-  final ownerId = (appointment['ownerId'] ?? '').toString();
-  final petId = (appointment['petId'] ?? '').toString();
-  final petName = (appointment['petName'] ?? 'Pet').toString();
+  Future<void> _showAppointmentVaccinationDialog({
+    required BuildContext context,
+    required String appointmentId,
+    required Map<String, dynamic> appointment,
+    required String veterinarianId,
+  }) async {
+    final ownerId = (appointment['ownerId'] ?? '').toString();
+    final petId = (appointment['petId'] ?? '').toString();
+    final petName = (appointment['petName'] ?? 'Pet').toString();
 
-  if (ownerId.isEmpty || petId.isEmpty) {
-    pvSnack(context, 'Appointment pet or owner information is missing.');
-    return;
-  }
+    final appointmentStatus =
+    (appointment['status'] ?? '').toString().trim().toLowerCase();
 
-  final firestore = FirebaseFirestore.instance;
-
-  String petType = (appointment['petType'] ?? '').toString();
-
-  // Fetch pet type from the actual pet document if it is missing.
-  try {
-    final petDoc = await firestore.collection('pets').doc(petId).get();
-
-    if (!petDoc.exists) {
-      throw Exception('Pet profile not found.');
+    if (appointmentStatus != 'accepted') {
+      pvSnack(
+        context,
+        'Vaccination can only be added to accepted appointments.',
+      );
+      return;
     }
 
-    final petData = petDoc.data() ?? {};
-
-    if ((petData['ownerId'] ?? '').toString() != ownerId) {
-      throw Exception('Pet owner does not match this appointment.');
+    if (ownerId.isEmpty || petId.isEmpty) {
+      pvSnack(
+        context,
+        'Appointment pet or owner information is missing.',
+      );
+      return;
     }
 
-    petType = (petData['type'] ?? petType).toString();
-  } catch (e) {
-    if (context.mounted) {
-      pvSnack(context, 'Could not verify pet: $e');
+    final firestore = FirebaseFirestore.instance;
+    String petType = (appointment['petType'] ?? '').toString();
+
+    try {
+      final petDoc = await firestore.collection('pets').doc(petId).get();
+
+      if (!petDoc.exists) {
+        throw Exception('Pet profile not found.');
+      }
+
+      final petData = petDoc.data() ?? {};
+
+      if ((petData['ownerId'] ?? '').toString() != ownerId) {
+        throw Exception('Pet owner does not match this appointment.');
+      }
+
+      petType = (petData['type'] ?? petType).toString();
+    } catch (e) {
+      if (context.mounted) {
+        pvSnack(context, 'Could not verify pet: $e');
+      }
+      return;
     }
-    return;
-  }
 
-  if (petType.trim().isEmpty) {
-    petType = 'dog';
-  }
+    if (petType.trim().isEmpty) petType = 'dog';
 
-  final vaccines = vaccinesFor(petType);
+    final vaccines = vaccinesFor(petType);
 
-  if (vaccines.isEmpty) {
-    pvSnack(context, 'No vaccines are available for this pet type.');
-    return;
-  }
+    if (vaccines.isEmpty) {
+      pvSnack(context, 'No vaccines are available for this pet type.');
+      return;
+    }
 
-  String selectedVaccine = vaccines.first;
-  DateTime recommendedDate = DateTime.now().add(
-    const Duration(days: 7),
-  );
+    String selectedVaccine = vaccines.first;
+    DateTime recommendedDate = DateTime.now().add(
+      const Duration(days: 7),
+    );
 
-  final notesController = TextEditingController();
-  bool saving = false;
+    final notesController = TextEditingController();
+    bool saving = false;
 
-  try {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text('Add Vaccination for $petName'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Pet: $petName',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text('Pet type: $petType'),
-                    const SizedBox(height: 16),
-
-                    DropdownButtonFormField<String>(
-                      value: selectedVaccine,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Select Vaccine',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: vaccines.map((vaccine) {
-                        return DropdownMenuItem<String>(
-                          value: vaccine,
-                          child: Text(vaccine),
-                        );
-                      }).toList(),
-                      onChanged: saving
-                          ? null
-                          : (value) {
-                        if (value != null) {
-                          setDialogState(() {
-                            selectedVaccine = value;
-                          });
-                        }
-                      },
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Recommended Date'),
-                      subtitle: Text(
-                        '${recommendedDate.day}/'
-                            '${recommendedDate.month}/'
-                            '${recommendedDate.year}',
-                      ),
-                      trailing: const Icon(Icons.calendar_month),
-                      onTap: saving
-                          ? null
-                          : () async {
-                        final now = DateTime.now();
-
-                        final date = await showDatePicker(
-                          context: dialogContext,
-                          initialDate: recommendedDate,
-                          firstDate: DateTime(
-                            now.year,
-                            now.month,
-                            now.day,
-                          ),
-                          lastDate: now.add(
-                            const Duration(days: 730),
-                          ),
-                        );
-
-                        if (date != null) {
-                          setDialogState(() {
-                            recommendedDate = date;
-                          });
-                        }
-                      },
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    TextField(
-                      controller: notesController,
-                      enabled: !saving,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Instructions / Notes',
-                        hintText: 'Enter vaccination instructions...',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: saving
-                      ? null
-                      : () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-
-                ElevatedButton.icon(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                    setDialogState(() {
-                      saving = true;
-                    });
-
-                    try {
-                      final currentUser =
-                          FirebaseAuth.instance.currentUser;
-
-                      if (currentUser == null ||
-                          currentUser.uid != veterinarianId) {
-                        throw Exception(
-                          'Please sign in with your veterinarian account.',
-                        );
-                      }
-
-                      // Verify veterinarian profile and approval.
-                      final vetDoc = await firestore
-                          .collection('users')
-                          .doc(veterinarianId)
-                          .get();
-
-                      if (!vetDoc.exists) {
-                        throw Exception(
-                          'Veterinarian profile not found.',
-                        );
-                      }
-
-                      final vetData = vetDoc.data() ?? {};
-
-                      if ((vetData['role'] ?? '')
-                          .toString()
-                          .trim()
-                          .toLowerCase() !=
-                          'veterinarian') {
-                        throw Exception(
-                          'Only veterinarians can recommend vaccines.',
-                        );
-                      }
-
-                      if ((vetData['verificationStatus'] ?? '')
-                          .toString()
-                          .trim()
-                          .toLowerCase() !=
-                          'approved') {
-                        throw Exception(
-                          'Your veterinarian account is not approved.',
-                        );
-                      }
-
-                      // Re-check appointment before saving.
-                      final appointmentDoc = await firestore
-                          .collection('appointments')
-                          .doc(appointmentId)
-                          .get();
-
-                      if (!appointmentDoc.exists) {
-                        throw Exception(
-                          'Appointment no longer exists.',
-                        );
-                      }
-
-                      final latestAppointment =
-                          appointmentDoc.data() ?? {};
-
-                      final latestVetId =
-                      (latestAppointment['veterinarianId'] ??
-                          latestAppointment['vetId'] ??
-                          '')
-                          .toString();
-
-                      if (latestVetId != veterinarianId ||
-                          (latestAppointment['ownerId'] ?? '')
-                              .toString() !=
-                              ownerId ||
-                          (latestAppointment['petId'] ?? '')
-                              .toString() !=
-                              petId) {
-                        throw Exception(
-                          'Appointment details could not be verified.',
-                        );
-                      }
-
-                      final latestStatus =
-                      (latestAppointment['status'] ?? '')
-                          .toString();
-
-                      if (latestStatus != 'accepted' &&
-                          latestStatus != 'completed') {
-                        throw Exception(
-                          'Vaccination can only be added to accepted or completed appointments.',
-                        );
-                      }
-
-                      // Verify assigned patient access.
-                      final accessDoc = await firestore
-                          .collection('vetPatientAccess')
-                          .doc('${veterinarianId}_$petId')
-                          .get();
-
-                      final accessData = accessDoc.data();
-
-                      if (!accessDoc.exists ||
-                          accessData == null ||
-                          accessData['veterinarianId'] !=
-                              veterinarianId ||
-                          accessData['ownerId'] != ownerId ||
-                          accessData['petId'] != petId) {
-                        throw Exception(
-                          'You are not authorized for this patient.',
-                        );
-                      }
-
-                      final veterinarianName =
-                      (vetData['fullName'] ??
-                          'Veterinarian')
-                          .toString();
-
-                      // Save to the existing owner-side collection.
-                      await firestore
-                          .collection('vaccinationRecommendations')
-                          .add({
-                        'appointmentId': appointmentId,
-                        'recommendationSource': 'appointment',
-                        'veterinarianId': veterinarianId,
-                        'veterinarianName': veterinarianName,
-                        'ownerId': ownerId,
-                        'petId': petId,
-                        'petName': petName,
-                        'petType': petType,
-                        'vaccine': selectedVaccine,
-                        'recommendedDate': Timestamp.fromDate(
-                          DateTime(
-                            recommendedDate.year,
-                            recommendedDate.month,
-                            recommendedDate.day,
-                          ),
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                title: Text('Add Vaccination for $petName'),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Pet: $petName',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
                         ),
-                        'notes': notesController.text.trim(),
-                        'status': 'pending',
-                        'createdAt':
-                        FieldValue.serverTimestamp(),
-                      });
+                      ),
+                      const SizedBox(height: 4),
+                      Text('Pet type: $petType'),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        value: selectedVaccine,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Select Vaccine',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: vaccines.map((vaccine) {
+                          return DropdownMenuItem<String>(
+                            value: vaccine,
+                            child: Text(vaccine),
+                          );
+                        }).toList(),
+                        onChanged: saving
+                            ? null
+                            : (value) {
+                          if (value != null) {
+                            setDialogState(() {
+                              selectedVaccine = value;
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Recommended Date'),
+                        subtitle: Text(
+                          '${recommendedDate.day}/'
+                              '${recommendedDate.month}/'
+                              '${recommendedDate.year}',
+                        ),
+                        trailing: const Icon(Icons.calendar_month),
+                        onTap: saving
+                            ? null
+                            : () async {
+                          final now = DateTime.now();
 
-                      if (dialogContext.mounted) {
-                        Navigator.pop(dialogContext);
-                      }
-
-                      if (context.mounted) {
-                        pvSnack(
-                          context,
-                          'Vaccination recommendation sent to pet owner.',
-                        );
-                      }
-                    } catch (e) {
-                      if (dialogContext.mounted) {
-                        setDialogState(() {
-                          saving = false;
-                        });
-
-                        ScaffoldMessenger.of(dialogContext)
-                            .showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Could not send recommendation: $e',
+                          final date = await showDatePicker(
+                            context: dialogContext,
+                            initialDate: recommendedDate,
+                            firstDate: DateTime(
+                              now.year,
+                              now.month,
+                              now.day,
                             ),
-                          ),
-                        );
-                      }
-                    }
-                  },
-                  icon: saving
-                      ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                    ),
-                  )
-                      : const Icon(Icons.send),
-                  label: Text(
-                    saving ? 'Sending...' : 'Send Recommendation',
+                            lastDate: now.add(
+                              const Duration(days: 730),
+                            ),
+                          );
+
+                          if (date != null) {
+                            setDialogState(() {
+                              recommendedDate = date;
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: notesController,
+                        enabled: !saving,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Instructions / Notes',
+                          hintText: 'Enter vaccination instructions...',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  } finally {
-    notesController.dispose();
+                actions: [
+                  TextButton(
+                    onPressed: saving
+                        ? null
+                        : () => Navigator.pop(dialogContext),
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: saving
+                        ? null
+                        : () async {
+                      setDialogState(() => saving = true);
+
+                      try {
+                        final currentUser =
+                            FirebaseAuth.instance.currentUser;
+
+                        if (currentUser == null ||
+                            currentUser.uid != veterinarianId) {
+                          throw Exception(
+                            'Please sign in with your veterinarian account.',
+                          );
+                        }
+
+                        final vetDoc = await firestore
+                            .collection('users')
+                            .doc(veterinarianId)
+                            .get();
+
+                        if (!vetDoc.exists) {
+                          throw Exception(
+                            'Veterinarian profile not found.',
+                          );
+                        }
+
+                        final vetData = vetDoc.data() ?? {};
+
+                        if ((vetData['role'] ?? '')
+                            .toString()
+                            .trim()
+                            .toLowerCase() !=
+                            'veterinarian') {
+                          throw Exception(
+                            'Only veterinarians can recommend vaccines.',
+                          );
+                        }
+
+                        if ((vetData['verificationStatus'] ?? '')
+                            .toString()
+                            .trim()
+                            .toLowerCase() !=
+                            'approved') {
+                          throw Exception(
+                            'Your veterinarian account is not approved.',
+                          );
+                        }
+
+                        final appointmentDoc = await firestore
+                            .collection('appointments')
+                            .doc(appointmentId)
+                            .get();
+
+                        if (!appointmentDoc.exists) {
+                          throw Exception(
+                            'Appointment no longer exists.',
+                          );
+                        }
+
+                        final latestAppointment =
+                            appointmentDoc.data() ?? {};
+
+                        final latestVetId =
+                        (latestAppointment['veterinarianId'] ??
+                            latestAppointment['vetId'] ??
+                            '')
+                            .toString();
+
+                        if (latestVetId != veterinarianId ||
+                            (latestAppointment['ownerId'] ?? '')
+                                .toString() !=
+                                ownerId ||
+                            (latestAppointment['petId'] ?? '')
+                                .toString() !=
+                                petId) {
+                          throw Exception(
+                            'Appointment details could not be verified.',
+                          );
+                        }
+
+                        final latestStatus =
+                        (latestAppointment['status'] ?? '')
+                            .toString()
+                            .trim()
+                            .toLowerCase();
+
+                        if (latestStatus != 'accepted') {
+                          throw Exception(
+                            'Vaccination cannot be added because this appointment is no longer accepted.',
+                          );
+                        }
+
+                        final appointmentStart =
+                        latestAppointment['appointmentDate'];
+                        final appointmentEnd =
+                        latestAppointment['endTime'];
+
+                        if (appointmentStart is! Timestamp ||
+                            appointmentEnd is! Timestamp) {
+                          throw Exception(
+                            'Appointment start or end time is missing. '
+                                'Please use a newly published time slot.',
+                          );
+                        }
+
+                        final now = DateTime.now();
+
+                        if (!now.isBefore(appointmentEnd.toDate()) ||
+                            now.isBefore(appointmentStart.toDate())) {
+                          throw Exception(
+                            'Vaccination can only be added during the appointment time.',
+                          );
+                        }
+
+                        final veterinarianName =
+                        (vetData['fullName'] ?? 'Veterinarian')
+                            .toString();
+
+                        await firestore
+                            .collection('vaccinationRecommendations')
+                            .add({
+                          'appointmentId': appointmentId,
+                          'recommendationSource': 'appointment',
+                          'veterinarianId': veterinarianId,
+                          'veterinarianName': veterinarianName,
+                          'ownerId': ownerId,
+                          'petId': petId,
+                          'petName': petName,
+                          'petType': petType,
+                          'vaccine': selectedVaccine,
+                          'recommendedDate': Timestamp.fromDate(
+                            DateTime(
+                              recommendedDate.year,
+                              recommendedDate.month,
+                              recommendedDate.day,
+                            ),
+                          ),
+                          'notes': notesController.text.trim(),
+                          'status': 'pending',
+                          'createdAt': FieldValue.serverTimestamp(),
+                        });
+
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+
+                        if (context.mounted) {
+                          pvSnack(
+                            context,
+                            'Vaccination recommendation sent to pet owner.',
+                          );
+                        }
+                      } catch (e) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => saving = false);
+
+                          ScaffoldMessenger.of(dialogContext)
+                              .showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Could not send recommendation: $e',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    icon: saving
+                        ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                      ),
+                    )
+                        : const Icon(Icons.send),
+                    label: Text(
+                      saving ? 'Sending...' : 'Send Recommendation',
+                    ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      notesController.dispose();
+    }
   }
 }
+
+// =====================================================
+// STATUS COUNTS
+// =====================================================
 
 class _StatusCount extends StatelessWidget {
   final String label;
@@ -962,19 +1813,15 @@ class _StatusCount extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Chip(
-      avatar: const Icon(
-        Icons.circle,
-        size: 10,
-        color: pvPurple,
-      ),
+      avatar: const Icon(Icons.circle, size: 10, color: pvPurple),
       label: Text('$label: $count'),
     );
   }
 }
 
-// ==================================================
+// =====================================================
 // VETERINARIAN MEDICAL RECORDS
-// ==================================================
+// =====================================================
 
 class _VeterinarianMedicalRecords extends StatelessWidget {
   final String veterinarianId;
@@ -988,19 +1835,13 @@ class _VeterinarianMedicalRecords extends StatelessWidget {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
           .collection('medicalRecords')
-          .where(
-        'veterinarianId',
-        isEqualTo: veterinarianId,
-      )
+          .where('veterinarianId', isEqualTo: veterinarianId)
           .snapshots(),
       builder: (context, snap) {
         if (snap.hasError) {
           return Card(
             child: ListTile(
-              leading: const Icon(
-                Icons.lock_outline,
-                color: Colors.red,
-              ),
+              leading: const Icon(Icons.lock_outline, color: Colors.red),
               title: const Text(
                 'Unable to load patient medical records.',
               ),
@@ -1010,9 +1851,7 @@ class _VeterinarianMedicalRecords extends StatelessWidget {
         }
 
         if (!snap.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(),
-          );
+          return const Center(child: CircularProgressIndicator());
         }
 
         final docs = snap.data!.docs.toList()
@@ -1048,8 +1887,7 @@ class _VeterinarianMedicalRecords extends StatelessWidget {
                 ),
                 subtitle: Text(
                   '${x['treatment'] ?? ''}\n'
-                      'Prescription: '
-                      '${x['prescription'] ?? 'Not provided'}',
+                      'Prescription: ${x['prescription'] ?? 'Not provided'}',
                 ),
                 isThreeLine: true,
               ),
@@ -1061,10 +1899,9 @@ class _VeterinarianMedicalRecords extends StatelessWidget {
   }
 }
 
-// ==================================================
+// =====================================================
 // VETERINARIAN AVAILABLE SLOT MANAGER
-// ==================================================
-
+// =====================================================
 class _VetSlotManager extends StatefulWidget {
   final String veterinarianId;
   final bool enabled;
@@ -1072,12 +1909,13 @@ class _VetSlotManager extends StatefulWidget {
   const _VetSlotManager({
     required this.veterinarianId,
     required this.enabled,
+    super.key,
   });
 
   @override
-  State<_VetSlotManager> createState() => _VetSlotManagerState();
+  State<_VetSlotManager> createState() =>
+      _VetSlotManagerState();
 }
-
 class _VetSlotManagerState extends State<_VetSlotManager> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
@@ -1091,7 +1929,6 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
     final year = date.year.toString().padLeft(4, '0');
     final month = date.month.toString().padLeft(2, '0');
     final day = date.day.toString().padLeft(2, '0');
-
     return '$year-$month-$day';
   }
 
@@ -1111,6 +1948,98 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
 
     return '$displayHour:${minute.toString().padLeft(2, '0')} $period';
   }
+
+  // =====================================================
+  // NOTIFY ALL PET OWNERS ABOUT NEW VET SLOT
+  // =====================================================
+
+  Future<void> _notifyPetOwnersAboutNewSlot({
+    required String slotId,
+    required DateTime slotDate,
+    required DateTime startDateTime,
+    required DateTime endDateTime,
+  }) async {
+    try {
+      final ownersSnapshot = await _firestore
+          .collection('users')
+          .where('role', isEqualTo: 'pet_owner')
+          .get();
+
+      if (ownersSnapshot.docs.isEmpty) {
+        debugPrint('No pet owners found for new slot notification.');
+        return;
+      }
+
+      final dateText =
+          '${slotDate.day.toString().padLeft(2, '0')}/'
+          '${slotDate.month.toString().padLeft(2, '0')}/'
+          '${slotDate.year}';
+
+      final timeText =
+          '${_formatTime(startDateTime)} - '
+          '${_formatTime(endDateTime)}';
+
+      const batchLimit = 450;
+
+      for (int i = 0; i < ownersSnapshot.docs.length; i += batchLimit) {
+        final batch = _firestore.batch();
+
+        final end = (i + batchLimit < ownersSnapshot.docs.length)
+            ? i + batchLimit
+            : ownersSnapshot.docs.length;
+
+        final owners = ownersSnapshot.docs.sublist(i, end);
+
+        for (final owner in owners) {
+          final notificationRef =
+          _firestore.collection('notifications').doc();
+
+          batch.set(notificationRef, {
+            'recipientId': owner.id,
+            'recipientRole': 'pet_owner',
+
+            'senderId': widget.veterinarianId,
+            'senderRole': 'veterinarian',
+
+            'type': 'Update',
+            'category': 'New slot published',
+
+            'title': 'New Vet Slot Available',
+
+            'message':
+            'A veterinarian has published a new appointment slot. '
+                'You can now book a consultation.\n\n'
+                'Date: $dateText\n'
+                'Time: $timeText',
+
+            'slotId': slotId,
+            'veterinarianId': widget.veterinarianId,
+
+            'read': false,
+            'isCompleted': false,
+
+            'createdAt': FieldValue.serverTimestamp(),
+            'deliveryStatus': 'in_app',
+          });
+        }
+
+        await batch.commit();
+      }
+
+      debugPrint(
+        'New vet slot notifications sent to '
+            '${ownersSnapshot.docs.length} pet owners.',
+      );
+    } catch (e, stack) {
+      // Notification failure should not undo the published slot.
+      debugPrint('New vet slot notification failed: $e');
+      debugPrintStack(stackTrace: stack);
+    }
+  }
+
+  // =====================================================
+  // SELECT DATE
+  // =====================================================
 
   Future<void> _selectDate() async {
     final now = DateTime.now();
@@ -1133,59 +2062,86 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
       });
     }
   }
+
+  // =====================================================
+  // ADD SLOT + SEND PET OWNER NOTIFICATIONS
+  // =====================================================
+
   Future<void> _addSlot() async {
     if (!widget.enabled || _saving) return;
 
-    final selectedTime = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.now(),
-      helpText: 'Select available appointment time',
-    );
-
-    if (selectedTime == null || !mounted) return;
-
-    final slotDateTime = DateTime(
+    final slotDate = DateTime(
       _selectedDate.year,
       _selectedDate.month,
       _selectedDate.day,
-      selectedTime.hour,
-      selectedTime.minute,
     );
 
-    if (!slotDateTime.isAfter(DateTime.now())) {
-      pvSnack(
-        context,
-        'Please select a future appointment time.',
-      );
+    final startTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+      helpText: 'Select slot start time',
+    );
+
+    if (startTime == null || !mounted) return;
+
+    final startDateTime = DateTime(
+      slotDate.year,
+      slotDate.month,
+      slotDate.day,
+      startTime.hour,
+      startTime.minute,
+    );
+
+    if (!startDateTime.isAfter(DateTime.now())) {
+      pvSnack(context, 'Please select a future start time.');
+      return;
+    }
+
+    final suggestedEndMinutes =
+        startTime.hour * 60 + startTime.minute + 30;
+
+    final safeEndMinutes = suggestedEndMinutes <= 1439
+        ? suggestedEndMinutes
+        : startTime.hour * 60 + startTime.minute;
+
+    final initialEndTime = TimeOfDay(
+      hour: safeEndMinutes ~/ 60,
+      minute: safeEndMinutes % 60,
+    );
+
+    final endTime = await showTimePicker(
+      context: context,
+      initialTime: initialEndTime,
+      helpText: 'Select slot end time',
+    );
+
+    if (endTime == null || !mounted) return;
+
+    final endDateTime = DateTime(
+      slotDate.year,
+      slotDate.month,
+      slotDate.day,
+      endTime.hour,
+      endTime.minute,
+    );
+
+    if (!endDateTime.isAfter(startDateTime)) {
+      pvSnack(context, 'End time must be later than start time.');
       return;
     }
 
     setState(() => _saving = true);
 
     try {
-      // =========================================
-      // 1. CHECK LOGIN
-      // =========================================
-
       final currentUser = FirebaseAuth.instance.currentUser;
 
       if (currentUser == null) {
         throw Exception('Please login again.');
       }
 
-      // =========================================
-      // 2. CHECK VETERINARIAN ID
-      // =========================================
-
       if (currentUser.uid != widget.veterinarianId) {
-        throw Exception(
-          'Your veterinarian account does not match.',
-        );
+        throw Exception('Your veterinarian account does not match.');
       }
-
-      // =========================================
-      // 3. CHECK USER ROLE AND APPROVAL
-      // =========================================
 
       final userDoc = await _firestore
           .collection('users')
@@ -1198,10 +2154,8 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
 
       final userData = userDoc.data() ?? {};
 
-      final role = (userData['role'] ?? '')
-          .toString()
-          .trim()
-          .toLowerCase();
+      final role =
+      (userData['role'] ?? '').toString().trim().toLowerCase();
 
       final verificationStatus =
       (userData['verificationStatus'] ?? '')
@@ -1210,46 +2164,34 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
           .toLowerCase();
 
       if (role != 'veterinarian') {
-        throw Exception(
-          'Your account role is not veterinarian.',
-        );
+        throw Exception('Your account role is not veterinarian.');
       }
 
       if (verificationStatus != 'approved') {
-        throw Exception(
-          'Your veterinarian account is not approved.',
-        );
+        throw Exception('Your veterinarian account is not approved.');
       }
 
-      // =========================================
-      // 4. GENERATE SLOT DOCUMENT ID
-      // =========================================
-
-      final slotId = _slotDocumentId(
-        _selectedDate,
-        selectedTime,
-      );
-
+      final slotId = _slotDocumentId(slotDate, startTime);
       final slotRef = _slots.doc(slotId);
 
-      // =========================================
-      // 5. CREATE SLOT USING TRANSACTION
-      // =========================================
-
+      // First publish the actual appointment slot.
       await _firestore.runTransaction((transaction) async {
         final existing = await transaction.get(slotRef);
 
         if (existing.exists) {
-          throw Exception(
-            'This appointment time already exists.',
-          );
+          throw Exception('This appointment start time already exists.');
         }
 
         transaction.set(slotRef, {
           'veterinarianId': currentUser.uid,
-          'dateKey': _dateKey(_selectedDate),
-          'slotTime': Timestamp.fromDate(slotDateTime),
-          'timeSlot': _formatTime(slotDateTime),
+          'dateKey': _dateKey(slotDate),
+          'slotTime': Timestamp.fromDate(startDateTime),
+          'timeSlot': _formatTime(startDateTime),
+          'endTime': Timestamp.fromDate(endDateTime),
+          'endTimeSlot': _formatTime(endDateTime),
+          'timeRange':
+          '${_formatTime(startDateTime)} - '
+              '${_formatTime(endDateTime)}',
           'status': 'available',
           'bookedBy': null,
           'appointmentId': null,
@@ -1258,21 +2200,18 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
         });
       });
 
-      // =========================================
-      // 6. SUCCESS MESSAGE
-      // =========================================
+      // After successful publication, notify all pet owners.
+      await _notifyPetOwnersAboutNewSlot(
+        slotId: slotId,
+        slotDate: slotDate,
+        startDateTime: startDateTime,
+        endDateTime: endDateTime,
+      );
 
       if (mounted) {
-        pvSnack(
-          context,
-          'Appointment slot added successfully.',
-        );
+        pvSnack(context, 'Appointment slot published successfully.');
       }
     } catch (e) {
-      // =========================================
-      // 7. ERROR MESSAGE
-      // =========================================
-
       if (mounted) {
         pvSnack(
           context,
@@ -1286,6 +2225,11 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
       }
     }
   }
+
+  // =====================================================
+  // DELETE SLOT
+  // =====================================================
+
   Future<void> _deleteSlot(
       BuildContext context,
       QueryDocumentSnapshot<Map<String, dynamic>> doc,
@@ -1293,10 +2237,7 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
     final data = doc.data();
 
     if (data['status'] != 'available') {
-      pvSnack(
-        context,
-        'Booked appointments cannot be deleted.',
-      );
+      pvSnack(context, 'Booked appointments cannot be deleted.');
       return;
     }
 
@@ -1309,13 +2250,11 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
         ),
         actions: [
           TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Remove'),
           ),
         ],
@@ -1331,8 +2270,7 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
 
         if (!latest.exists ||
             latestData?['status'] != 'available' ||
-            latestData?['veterinarianId'] !=
-                widget.veterinarianId) {
+            latestData?['veterinarianId'] != widget.veterinarianId) {
           throw Exception(
             'This slot is no longer available for deletion.',
           );
@@ -1350,6 +2288,10 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
       }
     }
   }
+
+  // =====================================================
+  // UI
+  // =====================================================
 
   @override
   Widget build(BuildContext context) {
@@ -1374,24 +2316,6 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.calendar_month,
-                      color: pvPurple,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Publish your appointment availability',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: _selectDate,
                   icon: const Icon(Icons.event),
@@ -1421,11 +2345,6 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
                           : 'Add Individual Time Slot',
                     ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Select a date and add each available time individually.',
-                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
@@ -1476,7 +2395,6 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
               (a.data()['slotTime'] as Timestamp).toDate();
               final dateB =
               (b.data()['slotTime'] as Timestamp).toDate();
-
               return dateA.compareTo(dateB);
             });
 
@@ -1484,9 +2402,7 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
               return const Card(
                 child: ListTile(
                   leading: Icon(Icons.event_busy),
-                  title: Text(
-                    'No appointment slots published yet.',
-                  ),
+                  title: Text('No appointment slots published yet.'),
                   subtitle: Text(
                     'Add your first available appointment time above.',
                   ),
@@ -1502,13 +2418,18 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
 
                 final status =
                 (data['status'] ?? 'available').toString();
-
                 final isAvailable = status == 'available';
 
                 final dateText =
                     '${date.day.toString().padLeft(2, '0')}/'
                     '${date.month.toString().padLeft(2, '0')}/'
                     '${date.year}';
+
+                final displayRange =
+                (data['timeRange'] ?? '').toString().isNotEmpty
+                    ? data['timeRange'].toString()
+                    : data['timeSlot']?.toString() ??
+                    _formatTime(date);
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8),
@@ -1527,15 +2448,13 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
                       ),
                     ),
                     title: Text(
-                      data['timeSlot']?.toString() ??
-                          _formatTime(date),
+                      displayRange,
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     subtitle: Text(
-                      '$dateText\n'
-                          'Status: ${status.toUpperCase()}',
+                      '$dateText\nStatus: ${status.toUpperCase()}',
                     ),
                     isThreeLine: true,
                     trailing: isAvailable
@@ -1545,8 +2464,7 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
                         Icons.delete_outline,
                         color: Colors.red,
                       ),
-                      onPressed: () =>
-                          _deleteSlot(context, doc),
+                      onPressed: () => _deleteSlot(context, doc),
                     )
                         : const Chip(
                       label: Text('Booked'),
@@ -1561,331 +2479,295 @@ class _VetSlotManagerState extends State<_VetSlotManager> {
     );
   }
 }
-class _VeterinarianVaccinationHistory extends StatelessWidget {
-  final String veterinarianId;
-  final bool enabled;
 
-  const _VeterinarianVaccinationHistory({
-    required this.veterinarianId,
-    required this.enabled,
+// =====================================================
+// VETERINARIAN - COMPLETED APPOINTMENT VACCINATION DETAILS
+// READ ONLY
+// =====================================================
+
+class _VetVaccinationDetailsScreen extends StatelessWidget {
+  final String appointmentId;
+
+  const _VetVaccinationDetailsScreen({
+    required this.appointmentId,
   });
 
-  Future<void> _recommendVaccine({
-    required BuildContext context,
-    required String petId,
-    required String petName,
-    required String ownerId,
-    required String petType,
-  }) async {
-    final vaccines = vaccinesFor(petType);
+  DateTime? _getDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
 
-    String selectedVaccine = vaccines.first;
+  String _formatDate(dynamic value) {
+    final date = _getDate(value);
 
-    DateTime recommendedDate = DateTime.now().add(
-      const Duration(days: 7),
-    );
+    if (date == null) return 'Not provided';
 
-    final notesController = TextEditingController();
+    return '${date.day.toString().padLeft(2, '0')}/'
+        '${date.month.toString().padLeft(2, '0')}/'
+        '${date.year}';
+  }
 
-    try {
-      await showDialog(
-        context: context,
-        builder: (dialogContext) {
-          return StatefulBuilder(
-            builder: (context, setDialogState) {
-              return AlertDialog(
-                title: Text('Recommend vaccine for $petName'),
-                content: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+  @override
+  Widget build(BuildContext context) {
+    final currentUser = FirebaseAuth.instance.currentUser;
+
+    if (currentUser == null) {
+      return const Scaffold(
+        body: Center(child: Text('Please sign in again.')),
+      );
+    }
+
+    final stream = FirebaseFirestore.instance
+        .collection('vaccinationRecommendations')
+        .where('appointmentId', isEqualTo: appointmentId)
+        .where('veterinarianId', isEqualTo: currentUser.uid)
+        .where('recommendationSource', isEqualTo: 'appointment')
+        .snapshots();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Vaccination Details')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: stream,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'Unable to load vaccination details.\n'
+                      '${snapshot.error}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final docs = snapshot.data!.docs.toList()
+            ..sort((a, b) {
+              final dateA =
+                  _getDate(a.data()['createdAt']) ?? DateTime(2000);
+              final dateB =
+                  _getDate(b.data()['createdAt']) ?? DateTime(2000);
+              return dateB.compareTo(dateA);
+            });
+
+          if (docs.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.vaccines_outlined,
+                      size: 55,
+                      color: Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'No Vaccination Recommendations',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'No vaccination recommendation was found '
+                          'for this appointment.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.black54),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
                     children: [
-                      DropdownButtonFormField<String>(
-                        value: selectedVaccine,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Select Vaccine',
+                      const CircleAvatar(
+                        backgroundColor: pvLavender,
+                        child: Icon(
+                          Icons.visibility_outlined,
+                          color: pvPurple,
                         ),
-                        items: vaccines.map((vaccine) {
-                          return DropdownMenuItem<String>(
-                            value: vaccine,
-                            child: Text(vaccine),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() {
-                              selectedVaccine = value;
-                            });
-                          }
-                        },
                       ),
-
-                      const SizedBox(height: 12),
-
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Recommended Date'),
-                        subtitle: Text(
-                          '${recommendedDate.day}/'
-                              '${recommendedDate.month}/'
-                              '${recommendedDate.year}',
-                        ),
-                        trailing: const Icon(Icons.calendar_month),
-                        onTap: () async {
-                          final date = await showDatePicker(
-                            context: dialogContext,
-                            initialDate: recommendedDate,
-                            firstDate: DateTime.now(),
-                            lastDate: DateTime.now().add(
-                              const Duration(days: 730),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Vaccination History',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                              ),
                             ),
-                          );
-
-                          if (date != null) {
-                            setDialogState(() {
-                              recommendedDate = date;
-                            });
-                          }
-                        },
-                      ),
-
-                      TextField(
-                        controller: notesController,
-                        maxLines: 3,
-                        decoration: const InputDecoration(
-                          labelText: 'Instructions / Notes',
-                          hintText: 'Enter vaccination instructions...',
+                            SizedBox(height: 4),
+                            Text(
+                              'Read-only vaccination recommendations '
+                                  'for this completed appointment.',
+                              style: TextStyle(
+                                color: Colors.black54,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pop(dialogContext);
-                    },
-                    child: const Text('Cancel'),
-                  ),
-
-                  ElevatedButton(
-                    onPressed: () async {
-                      try {
-                        final user =
-                            FirebaseAuth.instance.currentUser;
-
-                        if (user == null ||
-                            user.uid != veterinarianId) {
-                          throw Exception(
-                            'Please sign in again.',
-                          );
-                        }
-
-                        // VERIFY ASSIGNED PATIENT
-                        final accessDoc =
-                        await FirebaseFirestore.instance
-                            .collection('vetPatientAccess')
-                            .doc('${veterinarianId}_$petId')
-                            .get();
-
-                        final accessData = accessDoc.data();
-
-                        if (!accessDoc.exists ||
-                            accessData == null ||
-                            accessData['veterinarianId'] !=
-                                veterinarianId ||
-                            accessData['ownerId'] != ownerId ||
-                            accessData['petId'] != petId) {
-                          throw Exception(
-                            'You are not authorized for this patient.',
-                          );
-                        }
-
-                        // FETCH VETERINARIAN NAME
-                        final vetDoc =
-                        await FirebaseFirestore.instance
-                            .collection('users')
-                            .doc(veterinarianId)
-                            .get();
-
-                        final veterinarianName =
-                            '${vetDoc.data()?['fullName'] ?? 'Veterinarian'}';
-
-                        // SAVE RECOMMENDATION
-                        await FirebaseFirestore.instance
-                            .collection('vaccinationRecommendations')
-                            .add({
-                          'veterinarianId': veterinarianId,
-                          'veterinarianName': veterinarianName,
-                          'ownerId': ownerId,
-                          'petId': petId,
-                          'petName': petName,
-                          'vaccine': selectedVaccine,
-                          'recommendedDate': Timestamp.fromDate(
-                            DateTime(
-                              recommendedDate.year,
-                              recommendedDate.month,
-                              recommendedDate.day,
-                            ),
-                          ),
-                          'notes': notesController.text.trim(),
-                          'status': 'pending',
-                          'createdAt':
-                          FieldValue.serverTimestamp(),
-                        });
-
-                        if (dialogContext.mounted) {
-                          Navigator.pop(dialogContext);
-                        }
-
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context)
-                              .showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Vaccination recommendation sent to pet owner.',
-                              ),
-                            ),
-                          );
-                        }
-                      } catch (e) {
-                        if (dialogContext.mounted) {
-                          ScaffoldMessenger.of(dialogContext)
-                              .showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Could not send recommendation: $e',
-                              ),
-                            ),
-                          );
-                        }
-                      }
-                    },
-                    child: const Text('Send Recommendation'),
-                  ),
-                ],
-              );
-            },
-          );
-        },
-      );
-    } finally {
-      notesController.dispose();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!enabled) {
-      return const Card(
-        child: ListTile(
-          leading: Icon(Icons.lock_outline),
-          title: Text('Vaccination recommendations'),
-          subtitle: Text(
-            'Available after veterinarian verification.',
-          ),
-        ),
-      );
-    }
-
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection('vetPatientAccess')
-          .where(
-        'veterinarianId',
-        isEqualTo: veterinarianId,
-      )
-          .snapshots(),
-      builder: (context, accessSnapshot) {
-        if (accessSnapshot.hasError) {
-          return Text(
-            'Could not load assigned patients: ${accessSnapshot.error}',
-          );
-        }
-
-        if (!accessSnapshot.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(),
-          );
-        }
-
-        final accessDocs = accessSnapshot.data!.docs;
-
-        if (accessDocs.isEmpty) {
-          return const Card(
-            child: ListTile(
-              leading: Icon(Icons.vaccines),
-              title: Text('No assigned patients yet'),
-              subtitle: Text(
-                'Patients will appear here after an appointment.',
               ),
-            ),
-          );
-        }
+              const SizedBox(height: 12),
+              ...docs.map((doc) {
+                final data = doc.data();
 
-        return Column(
-          children: accessDocs.map((accessDoc) {
-            final access = accessDoc.data();
-
-            final petId = '${access['petId'] ?? ''}';
-            final ownerId = '${access['ownerId'] ?? ''}';
-
-            if (petId.isEmpty || ownerId.isEmpty) {
-              return const SizedBox.shrink();
-            }
-
-            return FutureBuilder<
-                DocumentSnapshot<Map<String, dynamic>>>(
-              future: FirebaseFirestore.instance
-                  .collection('pets')
-                  .doc(petId)
-                  .get(),
-              builder: (context, petSnapshot) {
-                if (petSnapshot.hasError) {
-                  return const SizedBox.shrink();
-                }
-
-                if (!petSnapshot.hasData ||
-                    !petSnapshot.data!.exists) {
-                  return const SizedBox.shrink();
-                }
-
-                final pet = petSnapshot.data!.data()!;
-
-                final petName = '${pet['name'] ?? 'Pet'}';
-                final petType = '${pet['type'] ?? 'dog'}';
+                final vaccine = (data['vaccine'] ?? 'Vaccine').toString();
+                final petName = (data['petName'] ?? 'Pet').toString();
+                final veterinarianName =
+                (data['veterinarianName'] ?? 'Veterinarian').toString();
+                final notes = (data['notes'] ?? '').toString().trim();
+                final status =
+                (data['status'] ?? 'pending').toString().trim();
 
                 return Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.pets),
-                    ),
-                    title: Text(petName),
-                    subtitle: Text(
-                      '$petType • Patient vaccination history',
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'Recommend vaccine',
-                      icon: const Icon(
-                        Icons.add_circle,
-                        color: Colors.deepPurple,
-                      ),
-                      onPressed: () => _recommendVaccine(
-                        context: context,
-                        petId: petId,
-                        petName: petName,
-                        ownerId: ownerId,
-                        petType: petType,
-                      ),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const CircleAvatar(
+                              backgroundColor: pvLavender,
+                              child: Icon(
+                                Icons.vaccines_outlined,
+                                color: pvPurple,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                vaccine,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 24),
+                        _VaccinationInfoRow(
+                          label: 'Pet Name',
+                          value: petName,
+                        ),
+                        _VaccinationInfoRow(
+                          label: 'Recommended Date',
+                          value: _formatDate(data['recommendedDate']),
+                        ),
+                        _VaccinationInfoRow(
+                          label: 'Veterinarian',
+                          value: veterinarianName,
+                        ),
+                        _VaccinationInfoRow(
+                          label: 'Recommendation Status',
+                          value: status.isEmpty ? 'Not provided' : status,
+                        ),
+                        if (notes.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Instructions / Notes',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: pvLavender.withOpacity(0.5),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(notes),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        const Align(
+                          alignment: Alignment.centerRight,
+                          child: Chip(
+                            avatar: Icon(Icons.lock_outline, size: 15),
+                            label: Text('Read Only'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );
-              },
-            );
-          }).toList(),
-        );
-      },
+              }),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// =====================================================
+// VACCINATION INFO ROW
+// =====================================================
+
+class _VaccinationInfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _VaccinationInfoRow({
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 145,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.black54,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
