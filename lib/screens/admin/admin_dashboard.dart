@@ -19,6 +19,8 @@ class AdminDashboard extends StatelessWidget {
     icon: Icons.admin_panel_settings_outlined,
     destinations: const ['Verification', 'Services', 'Users'],
     children: const [
+      SectionTitle('Registered Accounts'),
+      _AdminRoleSummaryCards(),
       SectionTitle('Pending professional verification'),
       _AdminVerificationQueue(),
       SectionTitle('Service approval requests'),
@@ -88,6 +90,28 @@ class _AdminVerificationQueue extends StatelessWidget {
       }
 
       await batch.commit();
+
+      // Notify the applicant about the administrator's decision.
+      try {
+        await db.collection('notifications').add({
+          'ownerId': document.id,
+          'title': status == 'approved'
+              ? 'Registration Approved'
+              : 'Registration Rejected',
+          'message': status == 'approved'
+              ? 'Your ${role == 'veterinarian' ? 'veterinarian' : 'service provider'} registration has been approved. You can now access your dashboard.'
+              : 'Your ${role == 'veterinarian' ? 'veterinarian' : 'service provider'} registration was rejected. Please contact PetVision support.',
+          'type': 'Update',
+          'category': 'Account verification',
+          'read': false,
+          'isCompleted': false,
+          'deliveryStatus': 'in_app',
+          'createdAt': FieldValue.serverTimestamp(),
+          'scheduledAt': FieldValue.serverTimestamp(),
+        });
+      } catch (notificationError) {
+        debugPrint('Approval notification error: $notificationError');
+      }
 
       if (!context.mounted) return;
 
@@ -697,6 +721,128 @@ class _AllUsers extends StatelessWidget {
           }).toList(),
         );
       },
+    );
+  }
+}
+
+
+// ============================================================
+// ADMIN ROLE COUNTS
+// ============================================================
+
+class _AdminRoleSummaryCards extends StatelessWidget {
+  const _AdminRoleSummaryCards();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth = constraints.maxWidth >= 680
+            ? (constraints.maxWidth - 24) / 3
+            : (constraints.maxWidth - 12) / 2;
+
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            _AdminRoleCountCard(
+              role: 'pet_owner',
+              label: 'Pet Owners',
+              icon: Icons.pets,
+              color: const Color(0xFF2878D0),
+              width: cardWidth,
+            ),
+            _AdminRoleCountCard(
+              role: 'veterinarian',
+              label: 'Veterinarians',
+              icon: Icons.medical_services_outlined,
+              color: const Color(0xFF7548C8),
+              width: cardWidth,
+            ),
+            _AdminRoleCountCard(
+              role: 'service_provider',
+              label: 'Service Providers',
+              icon: Icons.content_cut,
+              color: const Color(0xFF26965A),
+              width: cardWidth,
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _AdminRoleCountCard extends StatelessWidget {
+  final String role;
+  final String label;
+  final IconData icon;
+  final Color color;
+  final double width;
+
+  const _AdminRoleCountCard({
+    required this.role,
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.width,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final stream = FirebaseFirestore.instance
+        .collection('users')
+        .where('role', isEqualTo: role)
+        .snapshots();
+
+    return SizedBox(
+      width: width,
+      child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: stream,
+        builder: (context, snapshot) {
+          final count = snapshot.data?.docs.length ?? 0;
+
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 16,
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: color.withOpacity(0.12),
+                    child: Icon(icon, color: color),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '$count registered',
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

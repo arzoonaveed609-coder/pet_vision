@@ -19,8 +19,9 @@ import 'package:pet_vision/providers/remainder_provider.dart';
 import 'package:pet_vision/providers/ai_analysis_provider.dart';
 import 'package:pet_vision/providers/navigation_provider.dart';
 import 'package:pet_vision/providers/role_provider.dart';
-import 'package:pet_vision/screens/roles/role_screen.dart';
-import 'package:pet_vision/screens/auth/login_screen.dart';
+import 'package:pet_vision/screens/roles/role_screen.dart' as role_screen;
+import 'package:pet_vision/screens/auth/login_screen.dart' as login_screen;
+
 import 'package:pet_vision/screens/auth/splash_screen.dart';
 import 'package:pet_vision/screens/pet/add_pet_screen.dart';
 import 'package:pet_vision/screens/pet/pet_profile_screen.dart';
@@ -405,7 +406,7 @@ class AuthGate extends StatelessWidget {
           );
         }
 
-        return const LoginScreen();
+        return login_screen.LoginScreen();
       },
     );
   }
@@ -504,7 +505,7 @@ class _ConsultationNotificationBootstrapState
   @override
   Widget build(BuildContext context) {
     // Existing role-based navigation remains unchanged.
-    return RoleGate(user: widget.user);
+    return role_screen.RoleGate(user: widget.user);
   }
 
   @override
@@ -1498,3 +1499,4 @@ class _ProfileTile extends StatelessWidget {
     ),
   );
 }
+
