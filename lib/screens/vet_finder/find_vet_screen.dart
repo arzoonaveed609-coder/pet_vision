@@ -99,7 +99,7 @@ class _FindVetScreenState extends State<FindVetScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const OwnerVaccinationsScreen(),
+        builder: (_) => const VaccinationHomeScreen(),
       ),
     );
   }

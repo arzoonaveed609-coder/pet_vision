@@ -9,36 +9,36 @@ import 'package:pet_vision/screens/vet_finder/appointment_flow_screens.dart';
 import 'package:pet_vision/theme/petvision_theme.dart';
 
 const visitReasons = [
-  'Checkup',
-  'Vaccination',
-  'Skin issue',
-  'Injury',
-  'Digestive issue',
-  'Dental care',
-  'Other',
+'Checkup',
+'Vaccination',
+'Skin issue',
+'Injury',
+'Digestive issue',
+'Dental care',
+'Other',
 ];
 
 class BookAppointmentScreen extends StatefulWidget {
-  final VetInfo vet;
-  final String slotId;
-  final DateTime slotTime;
-  final String timeSlot;
+final VetInfo vet;
+final String slotId;
+final DateTime slotTime;
+final String timeSlot;
 
-  const BookAppointmentScreen({
-    super.key,
-    required this.vet,
-    required this.slotId,
-    required this.slotTime,
-    required this.timeSlot,
-  });
+const BookAppointmentScreen({
+super.key,
+required this.vet,
+required this.slotId,
+required this.slotTime,
+required this.timeSlot,
+});
 
-  @override
-  State<BookAppointmentScreen> createState() =>
-      _BookAppointmentScreenState();
+@override
+State<BookAppointmentScreen> createState() =>
+_BookAppointmentScreenState();
 }
 
 class _BookAppointmentScreenState
-    extends State<BookAppointmentScreen> {
+extends State<BookAppointmentScreen> {
   String? _petId;
   String? _petName;
   String? _petType;
@@ -50,30 +50,30 @@ class _BookAppointmentScreenState
       FirebaseFirestore.instance;
 
   Future<void> _pickPet(
-      List<QueryDocumentSnapshot<Map<String, dynamic>>> pets,
-      ) async {
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> pets,) async {
     final id = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final pet in pets)
-              ListTile(
-                leading: PetAvatar(
-                  url: '${pet.data()['imageUrl'] ?? ''}',
-                  radius: 22,
-                ),
-                title: Text(
-                  '${pet.data()['name'] ?? 'Pet'} '
-                      '(${pet.data()['type'] ?? 'Pet'})',
-                ),
-                onTap: () => Navigator.pop(ctx, pet.id),
-              ),
-          ],
-        ),
-      ),
+      builder: (ctx) =>
+          SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final pet in pets)
+                  ListTile(
+                    leading: PetAvatar(
+                      url: '${pet.data()['imageUrl'] ?? ''}',
+                      radius: 22,
+                    ),
+                    title: Text(
+                      '${pet.data()['name'] ?? 'Pet'} '
+                          '(${pet.data()['type'] ?? 'Pet'})',
+                    ),
+                    onTap: () => Navigator.pop(ctx, pet.id),
+                  ),
+              ],
+            ),
+          ),
     );
 
     if (id == null || !mounted) return;
@@ -91,22 +91,23 @@ class _BookAppointmentScreenState
     final selectedReason = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final reason in visitReasons)
-              ListTile(
-                leading: const Icon(
-                  Icons.medical_services_outlined,
-                  color: pvTeal,
-                ),
-                title: Text(reason),
-                onTap: () => Navigator.pop(ctx, reason),
-              ),
-          ],
-        ),
-      ),
+      builder: (ctx) =>
+          SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final reason in visitReasons)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.medical_services_outlined,
+                      color: pvTeal,
+                    ),
+                    title: Text(reason),
+                    onTap: () => Navigator.pop(ctx, reason),
+                  ),
+              ],
+            ),
+          ),
     );
 
     if (selectedReason == null || !mounted) return;
@@ -120,29 +121,31 @@ class _BookAppointmentScreenState
 
     final typedReason = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Visit reason'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Describe the reason',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(
-              ctx,
-              controller.text.trim(),
+      builder: (ctx) =>
+          AlertDialog(
+            title: const Text('Visit reason'),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Describe the reason',
+              ),
             ),
-            child: const Text('OK'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () =>
+                    Navigator.pop(
+                      ctx,
+                      controller.text.trim(),
+                    ),
+                child: const Text('OK'),
+              ),
+            ],
           ),
-        ],
-      ),
     );
 
     controller.dispose();
@@ -161,7 +164,9 @@ class _BookAppointmentScreenState
         '${date.day.toString().padLeft(2, '0')}';
 
     final randomPart =
-    DateTime.now().microsecondsSinceEpoch
+    DateTime
+        .now()
+        .microsecondsSinceEpoch
         .toString()
         .substring(8);
 
@@ -211,6 +216,7 @@ class _BookAppointmentScreenState
 
       final appointmentRef =
       _firestore.collection('appointments').doc();
+
       final notificationRef =
       _firestore.collection('notifications').doc();
 
@@ -222,8 +228,12 @@ class _BookAppointmentScreenState
       _createAppointmentCode(widget.slotTime);
 
       await _firestore.runTransaction((transaction) async {
-        // Read the latest slot document.
+// 1. READ SLOT DOCUMENT.
         final slotSnapshot = await transaction.get(slotRef);
+
+// 2. READ PATIENT ACCESS DOCUMENT BEFORE ANY WRITE.
+        final patientAccessSnapshot =
+        await transaction.get(patientAccessRef);
 
         if (!slotSnapshot.exists) {
           throw Exception(
@@ -246,7 +256,7 @@ class _BookAppointmentScreenState
           );
         }
 
-        // Verify slot start time.
+// Verify exact slot start timestamp.
         final savedTimestamp = slotData['slotTime'];
 
         if (savedTimestamp is! Timestamp ||
@@ -265,7 +275,7 @@ class _BookAppointmentScreenState
           );
         }
 
-        // Verify slot end time.
+// Verify slot end timestamp.
         final savedEndTimestamp = slotData['endTime'];
 
         if (savedEndTimestamp is! Timestamp) {
@@ -283,7 +293,8 @@ class _BookAppointmentScreenState
         }
 
         final endTimeText =
-        (slotData['endTimeSlot'] ?? _formatTime(endDateTime))
+        (slotData['endTimeSlot'] ??
+            _formatTime(endDateTime))
             .toString();
 
         final timeRange =
@@ -291,108 +302,123 @@ class _BookAppointmentScreenState
             '${widget.timeSlot} - $endTimeText')
             .toString();
 
-        // Prepare complete appointment data.
+// 3. PREPARE APPOINTMENT DOCUMENT.
         final appointmentData = <String, dynamic>{
+// PET OWNER INFORMATION
           'ownerId': user.uid,
           'ownerName':
           user.displayName ?? user.email ?? 'Pet Owner',
 
+// VETERINARIAN INFORMATION
           'veterinarianId': widget.vet.id,
           'veterinarianName': widget.vet.name,
           'clinicName': widget.vet.clinic,
           'vetPhotoUrl': widget.vet.photoUrl,
 
+// PET INFORMATION
           'petId': _petId,
           'petName': _petName,
           'petType': _petType,
+
+// APPOINTMENT DETAILS
           'reason': _reason,
-
           'slotId': widget.slotId,
-
-          // Appointment start time.
-          'appointmentDate': Timestamp.fromDate(startDateTime),
+          'appointmentDate': savedTimestamp,
+          'endTime': savedEndTimestamp,
           'timeSlot': widget.timeSlot,
-
-          // Appointment end time.
-          'endTime': Timestamp.fromDate(endDateTime),
           'endTimeSlot': endTimeText,
           'timeRange': timeRange,
 
+// BOOKING STATUS
           'appointmentCode': appointmentCode,
           'status': 'pending',
+
+// TIMESTAMP
           'createdAt': FieldValue.serverTimestamp(),
         };
 
-        // Create appointment.
+// 4. CREATE APPOINTMENT.
         transaction.set(
           appointmentRef,
           appointmentData,
         );
 
-        // Link pet with assigned veterinarian.
-        transaction.set(patientAccessRef, {
-          'veterinarianId': widget.vet.id,
-          'ownerId': user.uid,
-          'petId': _petId,
-          'petName': _petName,
-          'appointmentId': appointmentRef.id,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
+// 5. CREATE PATIENT ACCESS ONLY IF IT DOES NOT EXIST.
+// Existing patient access documents will not be overwritten.
+        if (!patientAccessSnapshot.exists) {
+          transaction.set(
+            patientAccessRef,
+            {
+              'veterinarianId': widget.vet.id,
+              'ownerId': user.uid,
+              'petId': _petId,
+              'petName': _petName,
+              'appointmentId': appointmentRef.id,
+              'updatedAt': FieldValue.serverTimestamp(),
+            },
+          );
+        }
 
-        // Reserve the selected slot.
-        transaction.update(slotRef, {
-          'status': 'booked',
-          'bookedBy': user.uid,
-          'appointmentId': appointmentRef.id,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        // Notify the veterinarian that their available slot was booked.
-// This write succeeds or fails with the appointment transaction.
-        transaction.set(notificationRef, {
-          'recipientId': widget.vet.id,
-          'recipientRole': 'veterinarian',
+// 6. RESERVE SELECTED SLOT.
+        transaction.update(
+          slotRef,
+          {
+            'status': 'booked',
+            'bookedBy': user.uid,
+            'appointmentId': appointmentRef.id,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+        );
 
-          'senderId': user.uid,
-          'senderRole': 'pet_owner',
+// 7. NOTIFY VETERINARIAN.
+        transaction.set(
+          notificationRef,
+          {
+            'recipientId': widget.vet.id,
+            'recipientRole': 'veterinarian',
 
-          'type': 'Appointment',
-          'category': 'Appointment',
-          'title': 'Your Available Slot Has Been Booked',
+            'senderId': user.uid,
+            'senderRole': 'pet_owner',
 
-          'message':
-          '${user.displayName ?? user.email ?? 'A pet owner'} '
-              'has booked your available slot.\n'
-              'Pet: ${_petName ?? 'Pet'}\n'
-              'Visit reason: ${_reason ?? 'Appointment'}\n'
-              'Date: ${fmtDateLong(widget.slotTime)}\n'
-              'Time: ${widget.timeSlot}',
+            'type': 'Appointment',
+            'category': 'Appointment',
+            'title': 'Your Available Slot Has Been Booked',
 
-          'appointmentId': appointmentRef.id,
-          'relatedId': appointmentRef.id,
+            'message':
+            '${user.displayName ?? user.email ?? 'A pet owner'} '
+                'has booked your available slot.\n'
+                'Pet: ${_petName ?? 'Pet'}\n'
+                'Visit reason: ${_reason ?? 'Appointment'}\n'
+                'Date: ${fmtDateLong(widget.slotTime)}\n'
+                'Time: ${widget.timeSlot}',
 
-          'petId': _petId,
-          'petName': _petName,
+            'appointmentId': appointmentRef.id,
+            'relatedId': appointmentRef.id,
 
-          'veterinarianId': widget.vet.id,
+            'petId': _petId,
+            'petName': _petName,
 
-          'read': false,
-          'isCompleted': false,
+            'veterinarianId': widget.vet.id,
 
-          'createdAt': FieldValue.serverTimestamp(),
-          'deliveryStatus': 'in_app',
-        });
+            'read': false,
+            'isCompleted': false,
+
+            'createdAt': FieldValue.serverTimestamp(),
+            'deliveryStatus': 'in_app',
+          },
+        );
       });
-
 
       if (!mounted) return;
 
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => BookingPendingScreen(
-            appointmentId: appointmentRef.id,
-            code: appointmentCode,
-          ),
+          builder: (_) =>
+              BookingPendingScreen(
+                appointmentId: appointmentRef.id,
+                code: appointmentCode,
+              ),
         ),
       );
     } catch (e) {
@@ -584,7 +610,7 @@ class _BookAppointmentScreenState
             icon: Icons.calendar_today_outlined,
           ),
 
-          // Display the latest published slot range.
+// Latest published slot range.
           StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             stream: _firestore
                 .collection('vetSlots')
